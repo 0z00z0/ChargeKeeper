@@ -98,7 +98,8 @@ internal sealed record AdapterCandidate(
     string? Mac = null,
     string? IpCidr = null,
     uint Metric = uint.MaxValue,
-    string? IpAddress = null);
+    string? IpAddress = null,
+    string? Gateway = null);
 
 /// <summary>
 /// The physical adapter a location is keyed on. <see cref="Carrier"/> holds the IP, so it supplies the
@@ -129,9 +130,10 @@ internal sealed record UplinkBinding(string Name, string InterfaceDescription);
 /// the hardware name. Not part of the location key — a rule never matches on any of it — so it can
 /// change without re-firing a location change.
 /// </summary>
-internal readonly record struct NetworkAdapterInfo(string? Alias, string? IpAddress, string? AdapterName)
+internal readonly record struct NetworkAdapterInfo(
+    string? Alias, string? IpAddress, string? AdapterName, string? Gateway = null)
 {
-    public bool IsEmpty => Alias is null && IpAddress is null && AdapterName is null;
+    public bool IsEmpty => Alias is null && IpAddress is null && AdapterName is null && Gateway is null;
 }
 
 /// <summary>
@@ -247,17 +249,25 @@ internal static class NetworkLocationService
             var (current, adapter) = DetectLive();
             bool changed;
             bool seeding;
+            bool unchanged;
             lock (_sync)
             {
                 // Stored before the early return: the alias and the lease can move without the match
                 // key moving, and the status entities read this.
                 _lastAdapter = adapter;
                 changed = IsLocationChange(_seeded, current, _last);
-                if (_seeded && !changed) return;
+                unchanged = _seeded && !changed;
                 seeding = !_seeded;
-                _seeded = true;
-                _last   = current;
+                if (!unchanged)
+                {
+                    _seeded = true;
+                    _last   = current;
+                }
             }
+            // Outside the lock, before any reaction: every settled reading is on record, and the line
+            // sits above what a change then does.
+            NetworkArrivalLog.LogUnmatched(current, adapter, changed);
+            if (unchanged) return;
             if (changed) LocationChanged?.Invoke(current);
             if (seeding) LocationSeeded?.Invoke(current);
         }
@@ -400,7 +410,8 @@ internal static class NetworkLocationService
     internal static NetworkAdapterInfo ComposeAdapter(PhysicalRoute route) => new(
         Alias:       Blank(route.Bridged?.Name ?? route.Carrier.Name),
         IpAddress:   Blank(route.Carrier.IpAddress),
-        AdapterName: Blank(route.Bridged?.Description ?? route.Carrier.Description));
+        AdapterName: Blank(route.Bridged?.Description ?? route.Carrier.Description),
+        Gateway:     Blank(route.Carrier.Gateway));
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
@@ -424,6 +435,7 @@ internal static class NetworkLocationService
         int index       = -1;
         string? cidr    = null;
         string? address = null;
+        string? gateway = null;
         try
         {
             var props = n.GetIPProperties();
@@ -435,12 +447,15 @@ internal static class NetworkLocationService
                 cidr = CalculateCidr(ipv4.Address, ipv4.IPv4Mask);
                 address = ipv4.Address.ToString();
             }
+            // Last, so a gateway that cannot be read never costs the subnet that decides a match.
+            gateway = props.GatewayAddresses.FirstOrDefault(g => IsUsableIPv4(g.Address) && !g.Address.Equals(IPAddress.Any))
+                ?.Address.ToString();
         }
         catch { }
 
         return new AdapterCandidate(index, LooksVirtual(n.Description), n.NetworkInterfaceType,
                                     n.Name, n.Description, MacOrNull(n), cidr, ReadInterfaceMetric(index),
-                                    address);
+                                    address, gateway);
     }
 
     /// <summary>

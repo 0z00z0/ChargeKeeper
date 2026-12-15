@@ -23,6 +23,47 @@ internal static class NetworkArrivalLog
         if (line is not null) AppLog.Info(line);
     }
 
+    /// <summary>Writes the line for a settled reading that matches no profile, and nothing for one that
+    /// does. Never throws: a log line must not cost the reading it describes.</summary>
+    internal static void LogUnmatched(NetworkLocation location, NetworkAdapterInfo adapter, bool changed)
+    {
+        try
+        {
+            string? line = SettingsService.Read(s =>
+                s.FindNetworkRule(location) is null ? DescribeUnmatched(s, location, adapter, changed) : null);
+            if (line is not null) AppLog.Info(line);
+        }
+        catch { }
+    }
+
+    /// <summary>The line for a reading no profile matches: what the matcher saw, then what follows
+    /// from it. The key reads as the Settings "Matches" line does.</summary>
+    internal static string DescribeUnmatched(
+        AppSettings settings, NetworkLocation location, NetworkAdapterInfo adapter, bool changed)
+    {
+        string outcome;
+        if (location.IsEmpty)
+            outcome = "no network was detected, so nothing changes";
+        else if (!changed)
+            outcome = "nothing changes";
+        else if (!settings.NetworkProfilesEnabled)
+            outcome = "network profiles are switched off, so nothing changes";
+        else if (settings.PresetById(settings.UnknownNetworkPresetId) is { } fallback)
+            outcome = $"the fallback Smart Charge preset '{fallback.Name}' ({fallback.Start}/{fallback.Stop}) applies";
+        else
+            outcome = "no fallback preset is set, so nothing changes";
+
+        var seen = new List<string>();
+        if (adapter.Alias is { } alias) seen.Add($"adapter '{alias}'");
+        if (!location.IsEmpty)
+            seen.Add(NetworkLocationService.DescribeMatchKey(location.AdapterMac, location.IpCidr, location.IsMobile));
+        if (adapter.IpAddress is { } address) seen.Add($"address {address}");
+        if (adapter.Gateway is { } gateway) seen.Add($"gateway {gateway}");
+
+        string saw = seen.Count > 0 ? string.Join(" · ", seen) : "nothing resolved";
+        return $"No network profile matched ({saw}): {outcome}";
+    }
+
     /// <summary>The line for arriving where <paramref name="rule"/> matches. Lists what will actually
     /// happen: the preset and the hold only while network profiles are switched on, and only the
     /// scripts the runner would start.</summary>

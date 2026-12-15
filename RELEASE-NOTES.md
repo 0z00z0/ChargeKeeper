@@ -9,6 +9,11 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.18.6
+
+- The log records each network reading that matches no profile, with the adapter, MAC address,
+  address, subnet and gateway seen, and whether the fallback preset applies.
+
 ## 2.18.5
 
 - While a full-by-time charge measures the charge speed, the dashboard says so in place of the time
