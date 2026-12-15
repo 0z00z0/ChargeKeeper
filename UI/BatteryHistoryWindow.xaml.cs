@@ -73,6 +73,9 @@ public sealed partial class BatteryHistoryWindow : Window
         _refreshTimer.Tick += (_, _) =>
         {
             RenderBatteryGraphIfShown();
+            // The System display repaints itself only while measurement is on; its temperature line
+            // moves either way.
+            if (PerformanceGraph.Visibility == Visibility.Visible) PerformanceGraph.Render();
             RefreshStats();
         };
         _refreshTimer.Start();

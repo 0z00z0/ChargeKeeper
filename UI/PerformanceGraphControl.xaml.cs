@@ -43,8 +43,20 @@ public sealed partial class PerformanceGraphControl : UserControl
     // this draws what has already been collected and never causes a sample.
     private static readonly TimeSpan RepaintInterval = TimeSpan.FromMilliseconds(250);
 
+    private const double TemperatureStrokeWidth = 2.0;
+
     private readonly DispatcherTimer _repaintTimer;
     private bool _loaded;
+
+    // Not stored: on whenever a reading exists, until hidden from the legend for this run.
+    private static bool _temperatureShown = true;
+
+    // The history window is copied whole to be read, so it is read at its own sampling pace rather
+    // than at every repaint: a copy four times a second would show up in the processor line.
+    private static readonly TimeSpan TemperatureReadInterval = TimeSpan.FromSeconds(5);
+    private DateTime _temperatureReadAtUtc = DateTime.MinValue;
+    private List<(DateTime AtUtc, double Celsius)> _temperature = [];
+    private bool _hasTemperature;
 
     /// <summary>Plot canvas row height: fixed by the Settings page, "*" in a resizable host.</summary>
     public GridLength PlotAreaHeight
@@ -59,6 +71,9 @@ public sealed partial class PerformanceGraphControl : UserControl
 
         LegendProcessorSwatch.Background = AppColors.PerformanceProcessorBrush;
         LegendMemorySwatch.Background    = AppColors.PerformanceMemoryBrush;
+        LegendTemperatureSwatch.Background = AppColors.PerformanceTemperatureBrush;
+        foreach (var label in new[] { TemperatureAxisTopLabel, TemperatureAxisMidLabel, TemperatureAxisBottomLabel })
+            label.Foreground = AppColors.PerformanceTemperatureBrush;
 
         LegendMeanSwatch.Stroke = AppColors.PerformanceProcessorBrush;
         foreach (double d in MeanDashPattern) LegendMeanSwatch.StrokeDashArray.Add(d);
@@ -101,6 +116,12 @@ public sealed partial class PerformanceGraphControl : UserControl
     }
 
     private void OnCanvasSizeChanged(object sender, SizeChangedEventArgs e) => Render();
+
+    private void OnTemperatureLegendTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        _temperatureShown = !_temperatureShown;
+        Render();
+    }
 
     /// <summary>Redraws both series. Never throws: a drawing fault must not take the window down.</summary>
     public void Render()
@@ -155,10 +176,36 @@ public sealed partial class PerformanceGraphControl : UserControl
         RightAxisMidLabel.Text    = memory.Count == 0 ? "—" : Megabytes((memMinMb + memMaxMb) / 2);
         RightAxisBottomLabel.Text = memory.Count == 0 ? "—" : Megabytes(memMinMb);
 
+        // Temperature comes from the battery history's 20-second samples, so it is drawn whether or
+        // not measurement is on; about six points fall inside the span.
+        ReadTemperatureIfDue(endUtc);
+        var temperature = _temperature.Where(t => t.AtUtc >= startUtc).ToList();
+        bool hasTemperature = _hasTemperature;
+        bool showTemperature = hasTemperature && _temperatureShown;
+        LegendTemperatureItem.Visibility = hasTemperature ? Visibility.Visible : Visibility.Collapsed;
+        LegendTemperatureItem.Opacity    = showTemperature ? 1.0 : 0.5;
+        TemperatureAxis.Visibility       = showTemperature ? Visibility.Visible : Visibility.Collapsed;
+
+        double tempMin = 0, tempMax = 0;
+        if (temperature.Count > 0)
+        {
+            tempMin = Math.Floor(temperature.Min(t => t.Celsius));
+            tempMax = Math.Ceiling(temperature.Max(t => t.Celsius));
+            if (tempMax - tempMin < 2) { tempMin -= 1; tempMax = tempMin + 2; }
+        }
+        TemperatureAxisTopLabel.Text    = temperature.Count == 0 ? "—" : Celsius(tempMax);
+        TemperatureAxisMidLabel.Text    = temperature.Count == 0 ? "—" : Celsius((tempMin + tempMax) / 2);
+        TemperatureAxisBottomLabel.Text = temperature.Count == 0 ? "—" : Celsius(tempMin);
+
         // Memory first, so the faster processor line is drawn over it rather than under.
         DrawSeries(
             [.. memory.Select(r => Project(r.AtUtc, r.WorkingSetKb / 1024.0, memMinMb, memMaxMb))],
             AppColors.PerformanceMemoryBrush, MemoryStrokeWidth, fill: null);
+
+        if (showTemperature)
+            DrawSeries(
+                [.. temperature.Select(t => Project(t.AtUtc, t.Celsius, tempMin, tempMax))],
+                AppColors.PerformanceTemperatureBrush, TemperatureStrokeWidth, fill: null);
 
         DrawSeries(
             [.. processor.Select(r => Project(r.AtUtc, r.Percent, 0, processorTop))],
@@ -178,6 +225,19 @@ public sealed partial class PerformanceGraphControl : UserControl
             double y = range <= 0 ? h : h - (value - low) / range * h;
             return new Point(Math.Clamp(x, 0, w), Math.Clamp(y, 0, h));
         }
+    }
+
+    private void ReadTemperatureIfDue(DateTime nowUtc)
+    {
+        if (nowUtc - _temperatureReadAtUtc < TemperatureReadInterval) return;
+        _temperatureReadAtUtc = nowUtc;
+
+        var history = BatteryHistoryService.CurrentWindow();
+        var cutoff  = nowUtc - PerformanceHistoryService.WindowSpan - TemperatureReadInterval;
+        _hasTemperature = history.Any(s => s.TemperatureC is not null);
+        _temperature = [.. history
+            .Where(s => s.TemperatureC is not null && s.AtUtc >= cutoff)
+            .Select(s => (s.AtUtc, s.TemperatureC!.Value))];
     }
 
     /// <summary>
@@ -275,6 +335,9 @@ public sealed partial class PerformanceGraphControl : UserControl
 
     private static string Megabytes(double value) =>
         string.Create(CultureInfo.CurrentCulture, $"{value:0.#} MB");
+
+    private static string Celsius(double value) =>
+        string.Create(CultureInfo.CurrentCulture, $"{value:0.#} °C");
 
     private static string SpanLabel(TimeSpan span) =>
         span.TotalMinutes >= 1

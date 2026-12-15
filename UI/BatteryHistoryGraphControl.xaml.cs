@@ -36,10 +36,6 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
     // Set on Unloaded so a background LoadWindow callback can't touch dead XAML elements.
     private bool _unloaded;
 
-    // Shared by both hosts and not stored; null follows the Lid delay temperature ceiling.
-    private static bool? _temperatureSelected;
-    private bool _hoverShowsTemperature;
-
     /// <summary>Raised when the user asks to expand the graph. The host decides what that means.</summary>
     public event EventHandler? ExpandRequested;
 
@@ -98,7 +94,6 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
         LegendSocSwatch.Background   = AppColors.HistorySocBrush;
         LegendLimitSwatch.Background = AppColors.HistoryLimitBrush;
         LegendPowerSwatch.Background = AppColors.HistoryPowerBrush;
-        LegendTemperatureSwatch.Background = AppColors.HistoryTemperatureBrush;
 
         ExpandGlyph.Foreground = AppColors.ExpandGlyphBrush;
         ExpandGlyph.Background = AppColors.ExpandGlyphBackgroundBrush;
@@ -174,12 +169,6 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
     }
 
     private void OnCanvasPointerExited(object sender, PointerRoutedEventArgs e) => ClearCrosshair();
-
-    private void OnRightSeriesTapped(object sender, TappedRoutedEventArgs e)
-    {
-        _temperatureSelected = ReferenceEquals(sender, LegendTemperatureItem);
-        Render();
-    }
 
     /// <summary>
     /// Restores the time-scale row and legend to full opacity while the pointer is anywhere over the
@@ -262,9 +251,7 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
         Canvas.SetLeft(_crosshairDot!, x - dotR);
         Canvas.SetTop(_crosshairDot!,  y - dotR);
 
-        string rate = _hoverShowsTemperature
-            ? sample.TemperatureC is { } celsius ? $"{celsius:0} °C" : "—"
-            : PowerFormat.SignedRate(sample.PowerMw) ?? "0 W";
+        string rate = PowerFormat.SignedRate(sample.PowerMw) ?? "0 W";
         string label = $"{sample.AtUtc.ToLocalTime():t} · {sample.Soc}% · {rate}";
         _crosshairPillText!.Text = label;
         Canvas.SetLeft(_crosshairPill!, PillLeft(x, label, fontSize: 12, SparklineCanvas.ActualWidth));
@@ -355,19 +342,6 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
         _lastHoverIndex    = -1;
 
         var samples = BatteryHistoryService.CurrentWindow();
-
-        // Read once: SettingsService.Current can be swapped between reads.
-        var settings = SettingsService.Current;
-
-        // Samples carry only readings the thermal gate passed.
-        bool hasTemperature = samples.Any(s => s.TemperatureC is not null);
-        bool showTemperature = hasTemperature
-            && (_temperatureSelected ?? (settings.LidDelayEnabled && settings.LidThermalCeilingEnabled));
-        LegendTemperatureItem.Visibility = hasTemperature ? Visibility.Visible : Visibility.Collapsed;
-        LegendPowerItem.Opacity       = showTemperature ? 0.5 : 1.0;
-        LegendTemperatureItem.Opacity = showTemperature ? 1.0 : 0.5;
-        _hoverShowsTemperature = showTemperature;
-
         if (samples.Count < 2)
         {
             SparklineStartLabel.Text  = "—";
@@ -426,26 +400,24 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
         _hoverXs          = xs;
         _hoverProjectYPct = ProjectYPct;
 
-        // Right axis auto-scaled to the window; power always includes 0, temperature does not.
-        Func<BatterySample, double?> rightValue = showTemperature
-            ? s => s.TemperatureC
-            : s => s.PowerMw / 1000.0;
-        Func<double, string> formatRight = showTemperature ? FormatCelsius : FormatWatts;
-        double minW = showTemperature ? double.MaxValue : 0, maxW = showTemperature ? double.MinValue : 0;
+        // Right W axis: auto-scaled to the visible window's min/max power, always including 0.
+        double minW = 0, maxW = 0;
         foreach (var s in samples)
         {
-            if (rightValue(s) is not { } value) continue;
-            if (value < minW) minW = value;
-            if (value > maxW) maxW = value;
+            double watts = s.PowerMw / 1000.0;
+            if (watts < minW) minW = watts;
+            if (watts > maxW) maxW = watts;
         }
-        if (minW > maxW) { minW = 0; maxW = 0; }
-        double wRange = Math.Max(maxW - minW, 1); // avoid div-by-zero when the series is flat
-        double ProjectYRight(double value) => (h - pad) - (value - minW) / wRange * (h - pad * 2);
+        double wRange = Math.Max(maxW - minW, 1); // avoid div-by-zero when power is flat at 0
+        double ProjectYWatts(double watts) => (h - pad) - (watts - minW) / wRange * (h - pad * 2);
 
-        RightAxisTopLabel.Text    = formatRight(maxW);
-        RightAxisBottomLabel.Text = formatRight(minW);
-        RightAxisMidLabel.Text    = formatRight(minW + wRange / 2);
+        RightAxisTopLabel.Text    = FormatWatts(maxW);
+        RightAxisBottomLabel.Text = FormatWatts(minW);
+        RightAxisMidLabel.Text    = FormatWatts(minW + wRange / 2);
 
+        // Read once: SettingsService.Current can be swapped between reads, and the two settings are
+        // independent, so separate reads could pair one's old value with the other's new one.
+        var settings   = SettingsService.Current;
         var lineMode   = settings.GraphLineColouring;
         bool drawShading = GraphColouring.ShouldShade(lineMode, settings.GraphShadingEnabled);
 
@@ -464,9 +436,8 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
         // Stepped because the threshold only jumps — a ramp would suggest it drifted between samples.
         DrawSeries(samples, gapBefore, s => s.LimitPct, xs, ProjectYPct, AppColors.HistoryLimitBrush, stepped: true);
 
-        // Charge power or temperature — dotted, right axis: distinct by dash pattern and colour as a different scale.
-        DrawSeries(samples, gapBefore, rightValue, xs, ProjectYRight,
-            showTemperature ? AppColors.HistoryTemperatureBrush : AppColors.HistoryPowerBrush, dashed: true);
+        // Charge power — dotted, right axis: distinct by dash pattern and colour as a different scale.
+        DrawSeries(samples, gapBefore, s => s.PowerMw / 1000.0, xs, ProjectYWatts, AppColors.HistoryPowerBrush, dashed: true);
 
         // Only the marker is gated; the gaps are still collapsed and still break the line either way.
         if (ShowGapMarkers)
@@ -584,9 +555,6 @@ public sealed partial class BatteryHistoryGraphControl : UserControl
     /// <summary>Formats a right-axis power value as a plain number, e.g. "12W" or "0W".</summary>
     private static string FormatWatts(double watts) =>
         $"{Math.Round(watts, MidpointRounding.AwayFromZero):0}W";
-
-    private static string FormatCelsius(double celsius) =>
-        $"{Math.Round(celsius, MidpointRounding.AwayFromZero):0}°C";
 
     /// <summary>One continuous stretch of a series: the projected points and, in step with them, the
     /// index each came from. The indices let a caller colour a run point by point without re-deriving

@@ -13,6 +13,8 @@ in `ChargeKeeper.csproj`.
 
 - Switching Lid delay on in Settings with the temperature ceiling on shows a notification with the
   ceiling and the current temperature; it has its own switch on the Notifications page.
+- The temperature graph moves to the history window's System display, in its own orange colour on a
+  scale of its own, shown or hidden from its legend entry; the battery graph shows power again.
 
 ## 2.19.0
 

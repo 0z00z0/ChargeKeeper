@@ -30,6 +30,7 @@
                     <ColumnDefinition Width="34"/>   <!-- left % axis -->
                     <ColumnDefinition Width="*"/>    <!-- canvas -->
                     <ColumnDefinition Width="44"/>   <!-- right MB axis -->
+                    <ColumnDefinition Width="Auto"/> <!-- outer right °C axis -->
                 </Grid.ColumnDefinitions>
 
                 <!-- Processor share of the whole machine. The top is auto-scaled: a tray app sits
@@ -49,6 +50,14 @@
                     <TextBlock x:Name="RightAxisTopLabel"    Text="—" FontSize="11" VerticalAlignment="Top"    Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
                     <TextBlock x:Name="RightAxisMidLabel"    Text="—" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
                     <TextBlock x:Name="RightAxisBottomLabel" Text="—" FontSize="11" VerticalAlignment="Bottom" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                </Grid>
+
+                <!-- Temperature, auto-scaled to the visible window. Labels take the line's colour,
+                     because two scales sit on the right. -->
+                <Grid x:Name="TemperatureAxis" Grid.Row="0" Grid.Column="3" Width="40" Margin="0,2,4,4" Visibility="Collapsed">
+                    <TextBlock x:Name="TemperatureAxisTopLabel"    Text="—" FontSize="11" VerticalAlignment="Top"/>
+                    <TextBlock x:Name="TemperatureAxisMidLabel"    Text="—" FontSize="11" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TemperatureAxisBottomLabel" Text="—" FontSize="11" VerticalAlignment="Bottom"/>
                 </Grid>
 
                 <Grid Grid.Row="1" Grid.Column="1" Margin="7,3,7,6">
@@ -104,6 +113,16 @@
                             ToolTipService.ToolTip="ChargeKeeper's memory in megabytes, right scale.">
                     <Border x:Name="LegendMemorySwatch" Width="8" Height="8" CornerRadius="4"/>
                     <TextBlock x:Name="LegendMemoryText" Text="Memory" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <!-- Shown while the battery history holds a reading; selecting it shows or hides the line. -->
+                <StackPanel x:Name="LegendTemperatureItem" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            Background="Transparent"
+                            Visibility="Collapsed"
+                            Tapped="OnTemperatureLegendTapped"
+                            ToolTipService.ToolTip="Computer temperature in °C, outer right scale. Select to show or hide.">
+                    <Border x:Name="LegendTemperatureSwatch" Width="8" Height="8" CornerRadius="4"/>
+                    <TextBlock Text="Temperature" FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
             </StackPanel>

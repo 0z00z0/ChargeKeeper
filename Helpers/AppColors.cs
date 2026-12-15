@@ -82,7 +82,6 @@ internal static class AppColors
     internal static readonly SolidColorBrush HistorySocBrush   = new(SteelBlue);
     internal static readonly SolidColorBrush HistoryLimitBrush = new(Terracotta);
     internal static readonly SolidColorBrush HistoryPowerBrush = new(FromPacked(GaugePalette.Lavender));
-    internal static readonly SolidColorBrush HistoryTemperatureBrush = new(Amber);
 
     // Self-measurement graph series. Two tones already in the gauge palette, deliberately NOT the
     // three the battery history uses, so the two graphs cannot be mistaken for one another at a
@@ -90,6 +89,10 @@ internal static class AppColors
     internal static readonly SolidColorBrush PerformanceProcessorBrush =
         new(FromPacked(GaugePalette.SageGreen));
     internal static readonly SolidColorBrush PerformanceMemoryBrush = new(SteelBlue);
+
+    // Brand orange: used by no other series on that plot, and warm against the sage and steel lines.
+    internal static readonly SolidColorBrush PerformanceTemperatureBrush =
+        new(FromPacked(GaugePalette.FromHex(Brand.ColorOrange)));
 
     // Gradient fill under the processor line, on the same terms as the SoC fill above.
     internal static readonly LinearGradientBrush PerformanceProcessorFillBrush =

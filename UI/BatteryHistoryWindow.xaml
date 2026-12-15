@@ -57,7 +57,7 @@
             <Button x:Name="BatteryDisplayButton" Content="Battery" Tag="Battery" Click="OnGraphDisplayButtonClick" Style="{StaticResource TimeScaleButtonStyle}"
                     ToolTipService.ToolTip="Battery level, charge limit and power over time"/>
             <Button x:Name="SystemDisplayButton"  Content="System"  Tag="System"  Click="OnGraphDisplayButtonClick" Style="{StaticResource TimeScaleButtonStyle}"
-                    ToolTipService.ToolTip="Processor time and memory ChargeKeeper itself uses"/>
+                    ToolTipService.ToolTip="Processor time and memory ChargeKeeper itself uses, and the computer temperature"/>
         </StackPanel>
 
         <local:BatteryHistoryGraphControl x:Name="HistoryGraph" Grid.Row="2" ShowExpandButton="False"/>
