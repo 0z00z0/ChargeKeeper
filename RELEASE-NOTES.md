@@ -9,6 +9,10 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.18.7
+
+- The tray tooltip no longer shows the pre-sleep reading after the computer wakes.
+
 ## 2.18.6
 
 - The log records each network reading that matches no profile, with the adapter, MAC address,

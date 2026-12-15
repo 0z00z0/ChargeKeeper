@@ -811,6 +811,9 @@ public partial class App : Application
             if (_trayIcon is { } icon)
             {
                 icon.TrayIcon.TryRemove();
+                // With no icon registered the library only stores the text, so the recreated icon
+                // starts with the current reading instead of the one from before the sleep.
+                if (_lastTooltip.Length > 0) icon.ToolTipText = _lastTooltip;
                 icon.TrayIcon.Create();
             }
             // The second icon is dropped by the same shell event and recovers the same way.
@@ -1448,8 +1451,18 @@ public partial class App : Application
 
         RunOnUi(() =>
         {
-            if (_trayIcon is not null)
-                _trayIcon.ToolTipText = tooltip;
+            try
+            {
+                if (_trayIcon is not null)
+                    _trayIcon.ToolTipText = tooltip;
+            }
+            catch (Exception ex)
+            {
+                // The shell refuses the update around a resume; forgetting the text lets the next
+                // reading write it again.
+                _lastTooltip = "";
+                AppLog.Info($"Tray tooltip update refused by the shell ({ex.GetType().Name}); it is written again with the next reading.");
+            }
         });
     }
 
