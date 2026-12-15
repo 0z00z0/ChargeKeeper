@@ -162,11 +162,21 @@
                     <Border x:Name="LegendLimitSwatch" Width="8" Height="8" CornerRadius="4"/>
                     <TextBlock Text="Limit" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
+                <!-- Power and Temperature share the right scale; selecting either draws it there. -->
                 <StackPanel x:Name="LegendPowerItem" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                             Background="Transparent"
-                            ToolTipService.ToolTip="Power into or out of the battery in watts, right scale. Above zero is charging.">
+                            Tapped="OnRightSeriesTapped"
+                            ToolTipService.ToolTip="Power into or out of the battery in watts, right scale. Above zero is charging. Select to draw.">
                     <Border x:Name="LegendPowerSwatch" Width="8" Height="8" CornerRadius="4"/>
                     <TextBlock Text="Power" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <StackPanel x:Name="LegendTemperatureItem" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            Background="Transparent"
+                            Visibility="Collapsed"
+                            Tapped="OnRightSeriesTapped"
+                            ToolTipService.ToolTip="Temperature in °C, right scale. Select to draw in place of power.">
+                    <Border x:Name="LegendTemperatureSwatch" Width="8" Height="8" CornerRadius="4"/>
+                    <TextBlock Text="Temperature" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </StackPanel>
             </StackPanel>
 

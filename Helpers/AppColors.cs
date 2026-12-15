@@ -82,6 +82,7 @@ internal static class AppColors
     internal static readonly SolidColorBrush HistorySocBrush   = new(SteelBlue);
     internal static readonly SolidColorBrush HistoryLimitBrush = new(Terracotta);
     internal static readonly SolidColorBrush HistoryPowerBrush = new(FromPacked(GaugePalette.Lavender));
+    internal static readonly SolidColorBrush HistoryTemperatureBrush = new(Amber);
 
     // Self-measurement graph series. Two tones already in the gauge palette, deliberately NOT the
     // three the battery history uses, so the two graphs cannot be mistaken for one another at a

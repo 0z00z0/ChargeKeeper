@@ -9,6 +9,11 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.19.0
+
+- The battery history graph can draw the temperature on its right scale in place of power, and does
+  so by itself while Lid delay has a temperature ceiling.
+
 ## 2.18.7
 
 - The tray tooltip no longer shows the pre-sleep reading after the computer wakes.
