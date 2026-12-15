@@ -116,6 +116,19 @@ internal static class ToastService
         TryShow(NotificationKind.ScriptFailed, null, $"the script '{script}' failing: {reason.ReplaceLineEndings(" ")}", "Script failed",
                 ScriptMessages.FailureNotice(script, reason));
 
+    /// <summary>Raised only by a switch a person flipped on the Settings page, and only while the
+    /// temperature ceiling is on.</summary>
+    public static void NotifyLidDelayOn(int ceilingCelsius, double? currentCelsius)
+    {
+        string? now = currentCelsius is { } c ? $"{c:0} °C" : null;
+        TryShow(NotificationKind.LidDelayOn, null,
+                $"Lid delay switched on with the temperature ceiling at {ceilingCelsius} °C and " +
+                (now is null ? "no temperature reading yet" : $"the temperature at {now}"),
+                "Lid delay on",
+                $"Sleeps at {ceilingCelsius} °C. " +
+                (now is null ? "Temperature not available yet." : $"Temperature now {now}."));
+    }
+
     public static void Cleanup()
     {
         try

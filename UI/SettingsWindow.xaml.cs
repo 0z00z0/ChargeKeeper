@@ -959,7 +959,7 @@ internal sealed partial class SettingsWindow : Window
             NotificationSoundPreviewButton.IsEnabled = NotificationSounds.HasOwnRecording(s.NotificationSound);
 
             foreach (var toggle in new[] { ChargeCompleteToggle, ChargingStartedToggle,
-                                           SettingsNotSavedToggle, ScriptFailedToggle })
+                                           SettingsNotSavedToggle, ScriptFailedToggle, LidDelayOnToggle })
                 toggle.IsOn = NotificationSwitches.IsOn(s, Enum.Parse<NotificationKind>((string)toggle.Tag));
         });
     }
@@ -1827,7 +1827,11 @@ internal sealed partial class SettingsWindow : Window
         // LidDelayService owns the setting and the power-scheme write together, so the two cannot
         // drift. Only enabling can fail visibly; RefreshLidDelayState then puts the toggle back
         // rather than showing an on state the machine will not honour.
-        LidDelayService.SetEnabled(LidDelayToggle.IsOn, ActionCause.SettingsPage("Lid delay"));
+        bool on = LidDelayToggle.IsOn;
+        if (LidDelayService.SetEnabled(on, ActionCause.SettingsPage("Lid delay")) && on
+            && SettingsService.Current is { LidThermalCeilingEnabled: true } s)
+            ToastService.NotifyLidDelayOn(LidThermalWatch.Clamp(s.LidThermalCeilingCelsius),
+                                          ThermalStatusService.PublishableCelsius);
         RefreshLidDelayState();
     }
 

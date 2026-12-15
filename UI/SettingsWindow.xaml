@@ -482,6 +482,11 @@
                                             Description="When a script fails; again only after it has succeeded.">
                         <ToggleSwitch x:Name="ScriptFailedToggle" Tag="ScriptFailed" OnContent="On" OffContent="Off" Toggled="OnNotificationSwitchToggled"/>
                     </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="Lid delay on"
+                                            Description="When Lid delay is switched on in Settings with the temperature ceiling on.">
+                        <ToggleSwitch x:Name="LidDelayOnToggle" Tag="LidDelayOn" OnContent="On" OffContent="Off" Toggled="OnNotificationSwitchToggled"/>
+                    </controls:SettingsCard>
                 </StackPanel>
 
                 <!-- The rows are built in code: a script's editor is a name, an event and a box for

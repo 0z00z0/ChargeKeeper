@@ -10,6 +10,7 @@ internal enum NotificationKind
     DrainAnomaly,
     SettingsNotSaved,
     ScriptFailed,
+    LidDelayOn,
 }
 
 /// <summary>
@@ -85,6 +86,7 @@ internal static class NotificationMessages
         NotificationKind.ChargingStarted => "A charging-started notice",
         NotificationKind.SettingsNotSaved  => "A settings-not-saved warning",
         NotificationKind.ScriptFailed      => "A script-failed warning",
+        NotificationKind.LidDelayOn        => "A Lid-delay-on notice",
         _                                => "An unusual-drain warning",
     };
 

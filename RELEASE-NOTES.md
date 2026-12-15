@@ -9,6 +9,11 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.19.1
+
+- Switching Lid delay on in Settings with the temperature ceiling on shows a notification with the
+  ceiling and the current temperature; it has its own switch on the Notifications page.
+
 ## 2.19.0
 
 - The battery history graph can draw the temperature on its right scale in place of power, and does

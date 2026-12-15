@@ -13,6 +13,7 @@ internal static class NotificationSwitches
         NotificationKind.ChargingStarted  => settings.ChargingStartedNoticeEnabled,
         NotificationKind.SettingsNotSaved => settings.SettingsNotSavedWarningEnabled,
         NotificationKind.ScriptFailed     => settings.ScriptFailedWarningEnabled,
+        NotificationKind.LidDelayOn       => settings.LidDelayOnNoticeEnabled,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "a notification with no switch"),
     };
 
@@ -27,6 +28,7 @@ internal static class NotificationSwitches
             case NotificationKind.ChargingStarted:  settings.ChargingStartedNoticeEnabled   = on; break;
             case NotificationKind.SettingsNotSaved: settings.SettingsNotSavedWarningEnabled = on; break;
             case NotificationKind.ScriptFailed:     settings.ScriptFailedWarningEnabled     = on; break;
+            case NotificationKind.LidDelayOn:       settings.LidDelayOnNoticeEnabled        = on; break;
             default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "a notification with no switch");
         }
     }
