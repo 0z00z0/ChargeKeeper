@@ -9,6 +9,11 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.19.2
+
+- Switching Lid delay on from the dashboard, by its switch or a quick pick, shows the same
+  notification as in Settings while the temperature ceiling is on.
+
 ## 2.19.1
 
 - Switching Lid delay on in Settings with the temperature ceiling on shows a notification with the

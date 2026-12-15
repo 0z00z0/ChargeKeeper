@@ -1382,7 +1382,12 @@ public sealed partial class DashboardWindow : Window
     {
         if (_updatingBadges) return;   // our own sync, not a user action
 
-        try { LidDelayService.SetEnabled(LidDelayToggle.IsOn, ActionCause.Dashboard("lid-delay toggle")); }
+        try
+        {
+            bool on = LidDelayToggle.IsOn;
+            ToastService.NotifyLidDelayOnIfCeilingOn(
+                LidDelayService.SetEnabled(on, ActionCause.Dashboard("lid-delay toggle")) && on);
+        }
         catch (Exception ex) { AppLog.Error("DashboardWindow.OnLidDelayToggled", ex); }
         ApplyLidBadge();
     }
@@ -1399,7 +1404,8 @@ public sealed partial class DashboardWindow : Window
             var cause = ActionCause.Dashboard("lid-delay chips");
             LidDelayService.SetDelayMinutes(minutes, cause);
             if (!SettingsService.Current.LidDelayTimeEnabled) LidDelayService.SetTimeEnabled(true, cause);
-            if (!SettingsService.Current.LidDelayEnabled) LidDelayService.SetEnabled(true, cause);
+            if (!SettingsService.Current.LidDelayEnabled)
+                ToastService.NotifyLidDelayOnIfCeilingOn(LidDelayService.SetEnabled(true, cause));
         }
         catch (Exception ex) { AppLog.Error("DashboardWindow.OnLidDelayChipChecked", ex); }
         ApplyLidBadge();
@@ -1428,7 +1434,8 @@ public sealed partial class DashboardWindow : Window
             var cause = ActionCause.Dashboard("battery-target chips");
             LidDelayService.SetDischargePercent(percent, cause);
             if (!SettingsService.Current.LidDischargeEnabled) LidDelayService.SetDischargeEnabled(true, cause);
-            if (!SettingsService.Current.LidDelayEnabled) LidDelayService.SetEnabled(true, cause);
+            if (!SettingsService.Current.LidDelayEnabled)
+                ToastService.NotifyLidDelayOnIfCeilingOn(LidDelayService.SetEnabled(true, cause));
         }
         catch (Exception ex) { AppLog.Error("DashboardWindow.OnLidLevelChipChecked", ex); }
         ApplyLidBadge();

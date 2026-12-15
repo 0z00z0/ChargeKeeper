@@ -116,7 +116,7 @@ internal static class ToastService
         TryShow(NotificationKind.ScriptFailed, null, $"the script '{script}' failing: {reason.ReplaceLineEndings(" ")}", "Script failed",
                 ScriptMessages.FailureNotice(script, reason));
 
-    /// <summary>Raised only by a switch a person flipped on the Settings page, and only while the
+    /// <summary>Raised only by a switch a person flipped on the Settings page or the dashboard, and only while the
     /// temperature ceiling is on.</summary>
     public static void NotifyLidDelayOn(int ceilingCelsius, double? currentCelsius)
     {
@@ -127,6 +127,14 @@ internal static class ToastService
                 "Lid delay on",
                 $"Sleeps at {ceilingCelsius} °C. " +
                 (now is null ? "Temperature not available yet." : $"Temperature now {now}."));
+    }
+
+    /// <summary>The one gate for both switch-on routes: raises the notice only for a switch-on that
+    /// succeeded and only while the temperature ceiling is on.</summary>
+    public static void NotifyLidDelayOnIfCeilingOn(bool switchedOn)
+    {
+        if (switchedOn && SettingsService.Current is { LidThermalCeilingEnabled: true } s)
+            NotifyLidDelayOn(LidThermalWatch.Clamp(s.LidThermalCeilingCelsius), ThermalStatusService.PublishableCelsius);
     }
 
     public static void Cleanup()

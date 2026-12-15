@@ -1828,10 +1828,8 @@ internal sealed partial class SettingsWindow : Window
         // drift. Only enabling can fail visibly; RefreshLidDelayState then puts the toggle back
         // rather than showing an on state the machine will not honour.
         bool on = LidDelayToggle.IsOn;
-        if (LidDelayService.SetEnabled(on, ActionCause.SettingsPage("Lid delay")) && on
-            && SettingsService.Current is { LidThermalCeilingEnabled: true } s)
-            ToastService.NotifyLidDelayOn(LidThermalWatch.Clamp(s.LidThermalCeilingCelsius),
-                                          ThermalStatusService.PublishableCelsius);
+        ToastService.NotifyLidDelayOnIfCeilingOn(
+            LidDelayService.SetEnabled(on, ActionCause.SettingsPage("Lid delay")) && on);
         RefreshLidDelayState();
     }
 
