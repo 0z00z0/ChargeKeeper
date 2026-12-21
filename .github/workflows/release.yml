@@ -485,18 +485,21 @@ jobs:
                 $inSection = ($Matches[1] -eq $version)
                 continue
               }
-              if ($inSection) { $authored += $line }
+              if (-not $inSection -or -not $line.Trim()) { continue }
+              # A wrapped bullet is joined: a release body shows every line break.
+              if ($line -match '^\s' -and $authored.Count -gt 0) { $authored[-1] += ' ' + $line.Trim() }
+              else { $authored += $line }
             }
           }
 
           if ($authored.Count -gt 0) {
             Write-Host "Using the authored section for $version."
             $lines = [System.Collections.Generic.List[string]]::new()
-            $lines.Add("## ChargeKeeper v$version")
-            $lines.Add('')
             foreach ($line in $authored) { $lines.Add($line) }
             $lines.Add('')
-            $lines.Add("Download ``ChargeKeeper-Setup-$version.exe`` below. Per-user installer, no administrator rights required.")
+            $lines.Add("More about ChargeKeeper: https://0z0.xyz/chargekeeper/")
+            $lines.Add('')
+            $lines.Add("Installer: ChargeKeeper-Setup-$version.exe")
             $lines.Add('')
             $lines.Add("**SHA256 (installer):** ``$sha256``")
 
@@ -554,8 +557,6 @@ jobs:
           }
 
           $lines = [System.Collections.Generic.List[string]]::new()
-          $lines.Add("## ChargeKeeper v$version")
-          $lines.Add('')
 
           $any = $false
           foreach ($head in $grouped.Keys) {
@@ -567,7 +568,9 @@ jobs:
           }
           if (-not $any) { $lines.Add('No recorded changes since the previous release.'); $lines.Add('') }
 
-          $lines.Add("Download ``ChargeKeeper-Setup-$version.exe`` below. Per-user installer, no administrator rights required.")
+          $lines.Add("More about ChargeKeeper: https://0z0.xyz/chargekeeper/")
+          $lines.Add('')
+          $lines.Add("Installer: ChargeKeeper-Setup-$version.exe")
           $lines.Add('')
           $lines.Add("**SHA256 (installer):** ``$sha256``")
 
