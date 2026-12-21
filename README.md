@@ -1,6 +1,9 @@
-﻿# ChargeKeeper
+﻿<div align="center">
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="images/title-dark.png"><img src="images/title-light.png" width="640" alt="ChargeKeeper"></picture></h1>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="images/slogan-dark.png"><img src="images/slogan-light.png" width="580" alt="Battery care from the system tray"></picture></p>
+</div>
 
-**Battery care from the system tray** — charge limits, a live battery gauge, and smart standby
+Charge limits, a live battery gauge, and smart standby
 control. ChargeKeeper runs on Lenovo ThinkPads (via the Lenovo Power Management Driver) and on
 HP's commercial laptops (via HP's BIOS WMI interface), and is built to support more hardware
 over time.
