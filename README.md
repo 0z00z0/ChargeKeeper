@@ -1,6 +1,6 @@
 ﻿<div align="center">
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="images/title-dark.png"><img src="images/title-light.png" width="640" alt="ChargeKeeper"></picture></h1>
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="images/slogan-dark.png"><img src="images/slogan-light.png" width="580" alt="Battery care from the system tray"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="images/slogan-dark.png"><img src="images/slogan-light.png" width="580" alt="Your battery, full control"></picture></p>
 <p><sub><a href="https://0z0.xyz/chargekeeper/">More about ChargeKeeper on 0z0.xyz</a></sub></p>
 </div>
 
