@@ -1,6 +1,10 @@
-﻿# ChargeKeeper
+﻿<div align="center">
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="images/title-dark.png"><img src="images/title-light.png" width="640" alt="ChargeKeeper"></picture></h1>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="images/slogan-dark.png"><img src="images/slogan-light.png" width="580" alt="Your battery, full control"></picture></p>
+<p><sub><a href="https://0z0.xyz/chargekeeper/">More about ChargeKeeper on 0z0.xyz</a></sub></p>
+</div>
 
-**Battery care from the system tray** — charge limits, a live battery gauge, and smart standby
+Charge limits, a live battery gauge, and smart standby
 control. ChargeKeeper runs on Lenovo ThinkPads (via the Lenovo Power Management Driver) and on
 HP's commercial laptops (via HP's BIOS WMI interface), and is built to support more hardware
 over time.
@@ -89,12 +93,6 @@ says the same in words, and `%AppData%\ChargeKeeper\Logs\app.log` carries the re
   `settings.json.pre-grouping-backup-<timestamp>`. A file that cannot be read at all is copied aside
   as `settings.<timestamp>.bad.json` rather than replaced, and the application runs on defaults until
   it is put right. A change that cannot reach the file says so on screen rather than disappearing.
-
-> ### ⚠️ 100% vibe coded
-> This project was written **entirely by an AI assistant ("vibe coded")** through natural-language
-> prompting — no line was hand-authored by a human. Treat it accordingly: it works on the author's
-> machine, but it drives Lenovo's power-management RPC interface and a Windows service and comes
-> with **no warranty**. Read the code before running it elevated on your own hardware.
 
 ![WinUI 3](https://img.shields.io/badge/UI-WinUI%203-blue) ![.NET 11](https://img.shields.io/badge/.NET-11-512BD4) ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
