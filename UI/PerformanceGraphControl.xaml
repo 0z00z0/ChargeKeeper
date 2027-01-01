@@ -23,13 +23,14 @@
                 Background="{ThemeResource ControlFillColorDefaultBrush}">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition x:Name="CanvasRow" Height="*"/>
+                    <!-- Room for three axis labels without overlap, where a host gives the row none. -->
+                    <RowDefinition x:Name="CanvasRow" Height="*" MinHeight="72"/>
                     <RowDefinition Height="Auto"/>  <!-- time axis -->
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="34"/>   <!-- left % axis -->
+                    <ColumnDefinition Width="Auto" MinWidth="34"/> <!-- left % axis -->
                     <ColumnDefinition Width="*"/>    <!-- canvas -->
-                    <ColumnDefinition Width="44"/>   <!-- right MB axis -->
+                    <ColumnDefinition Width="Auto" MinWidth="44"/> <!-- right MB axis -->
                     <ColumnDefinition Width="Auto"/> <!-- outer right °C axis -->
                 </Grid.ColumnDefinitions>
 
@@ -54,7 +55,7 @@
 
                 <!-- Temperature, auto-scaled to the visible window. Labels take the line's colour,
                      because two scales sit on the right. -->
-                <Grid x:Name="TemperatureAxis" Grid.Row="0" Grid.Column="3" Width="40" Margin="0,2,4,4" Visibility="Collapsed">
+                <Grid x:Name="TemperatureAxis" Grid.Row="0" Grid.Column="3" MinWidth="40" Margin="0,2,4,4" Visibility="Collapsed">
                     <TextBlock x:Name="TemperatureAxisTopLabel"    Text="—" FontSize="11" VerticalAlignment="Top"/>
                     <TextBlock x:Name="TemperatureAxisMidLabel"    Text="—" FontSize="11" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TemperatureAxisBottomLabel" Text="—" FontSize="11" VerticalAlignment="Bottom"/>
