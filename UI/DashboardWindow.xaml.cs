@@ -83,6 +83,7 @@ public sealed partial class DashboardWindow : Window
     // to collapsed every time the popup opens — see ShowNearTray — rather than persisted.
     private bool _smartChargeExpanded;
     private bool _smartStandbyExpanded;
+    private bool _runScreenOffExpanded;
     private bool _lidDelayExpanded;
     private bool _keepAwakeExpanded;
 
@@ -173,6 +174,9 @@ public sealed partial class DashboardWindow : Window
         // them. The lid event carries the feature standing itself down after a lid close reached sleep.
         KeepAwakeService.StateChanged += OnKeepAwakeStateChanged;
         LidDelayService.StateChanged  += OnLidDelayStateChanged;
+        ScreenCameraService.Changed   += OnScreenCameraChanged;
+        // The checked look comes from the panel's resources, set before the button's template resolves them.
+        ApplyCheckedChipResources(HeaderButtons);
 
         // The hold reading lands every few minutes rather than on the poll, so it pushes itself in.
         AwakeHoldWatch.Updated += OnAwakeHoldsUpdated;
@@ -198,6 +202,7 @@ public sealed partial class DashboardWindow : Window
             TravelOverrideService.StateChanged -= OnExternalStateChanged;
             KeepAwakeService.StateChanged      -= OnKeepAwakeStateChanged;
             LidDelayService.StateChanged       -= OnLidDelayStateChanged;
+            ScreenCameraService.Changed        -= OnScreenCameraChanged;
             AwakeHoldWatch.Updated             -= OnAwakeHoldsUpdated;
         };
     }
@@ -210,6 +215,90 @@ public sealed partial class DashboardWindow : Window
     {
         if (AppWindow.IsVisible && !_thresholdEditPending) Refresh();
     });
+
+    private void OnScreenCameraChanged() => RunOnUi(() => { if (AppWindow.IsVisible) ApplyCameraControls(); });
+
+    // ── Camera screen control ───────────────────────────────────────────────────────────────────
+
+    /// <summary>The header button and the Run with screen off row. Neither reaches the vendor.</summary>
+    private void ApplyCameraControls()
+    {
+        CameraButton.Visibility = ScreenCameraService.HasCamera ? Visibility.Visible : Visibility.Collapsed;
+        CameraButton.IsChecked  = ScreenCameraService.IsEnabled;
+        ToolTipService.SetToolTip(CameraButton, ScreenCameraService.Describe(ScreenCameraService.Status));
+
+        var standby = ScreenCameraService.Standby;
+        var state   = standby.State;
+        bool chosen = standby.IsChosen;
+        bool pending = ModernStandbySwitch.IsPending(state);
+
+        bool updating = _updatingBadges;
+        _updatingBadges = true;
+        try { SetFeatureBadge(RunScreenOffBadge, RunScreenOffToggle, ModernStandbySwitch.ShowsOn(state, chosen)); }
+        finally { _updatingBadges = updating; }
+        RunScreenOffToggle.IsEnabled = ModernStandbySwitch.CanChange(state);
+        RunScreenOffDetailText.Text  = ModernStandbySwitch.Describe(state, chosen);
+        RestartButton.Visibility     = pending ? Visibility.Visible : Visibility.Collapsed;
+
+        // Never collapsed while a restart is pending: the button lives in the row.
+        ApplyOneLineCollapse(RunScreenOffBadge, RunScreenOffToggle, _runScreenOffExpanded,
+            SettingsService.Current.OneLineUntilItMatters && !pending,
+            RunScreenOffExpandedHeader, RunScreenOffCollapsedHeader, RunScreenOffChevronHost, RunScreenOffChevronGlyph);
+    }
+
+    private void OnCameraButton(object sender, RoutedEventArgs e)
+    {
+        bool on = CameraButton.IsChecked == true;
+        if (on && ScreenCameraService.NeedsBatteryConsent)
+        {
+            CameraButton.IsChecked = false;
+            FlyoutBase.ShowAttachedFlyout(CameraButton);
+            return;
+        }
+        SwitchCamera(on, acceptBattery: false);
+    }
+
+    private void OnCameraBatteryAccept(object sender, RoutedEventArgs e)
+    {
+        CameraBatteryFlyout.Hide();
+        SwitchCamera(true, acceptBattery: true);
+    }
+
+    private void OnCameraBatteryCancel(object sender, RoutedEventArgs e) => CameraBatteryFlyout.Hide();
+
+    private void SwitchCamera(bool on, bool acceptBattery) => Task.Run(() =>
+    {
+        try { ScreenCameraService.SetEnabled(on, acceptBattery, ActionCause.Dashboard("camera button")); }
+        catch (Exception ex) { AppLog.Error("DashboardWindow.SwitchCamera", ex); }
+        finally { RunOnUi(ApplyCameraControls); }
+    });
+
+    private void OnRunScreenOffToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updatingBadges) return;
+
+        bool on = RunScreenOffToggle.IsOn;
+        Task.Run(() =>
+        {
+            try { ScreenCameraService.SetRunWithScreenOff(on, ActionCause.Dashboard("Run with screen off toggle")); }
+            catch (Exception ex) { AppLog.Error("DashboardWindow.OnRunScreenOffToggled", ex); }
+            finally { RunOnUi(ApplyCameraControls); }
+        });
+    }
+
+    private void OnRunScreenOffCollapsedRowTapped(object sender, TappedRoutedEventArgs e)
+    {
+        _runScreenOffExpanded = !_runScreenOffExpanded;
+        ApplyCameraControls();
+    }
+
+    private void OnRestartConfirmed(object sender, RoutedEventArgs e)
+    {
+        RestartButton.Flyout.Hide();
+        ScreenCameraService.Restart(ActionCause.Dashboard("Restart now button"));
+    }
+
+    private void OnRestartCancelled(object sender, RoutedEventArgs e) => RestartButton.Flyout.Hide();
 
     /// <summary>A keep-awake session started, ended or expired. Reconciles unconditionally — no vendor RPC.</summary>
     private void OnKeepAwakeStateChanged() => RunOnUi(ApplyKeepAwakeBadge);
@@ -299,6 +388,7 @@ public sealed partial class DashboardWindow : Window
         _smartStandbyExpanded = false;
         _lidDelayExpanded     = false;
         _keepAwakeExpanded    = false;
+        _runScreenOffExpanded = false;
 
         // Before anything is drawn or measured: the window must open at the size it keeps, with the
         // graph neither built nor drawn while the setting hides it.
@@ -313,6 +403,7 @@ public sealed partial class DashboardWindow : Window
         RefreshBatteryInfo();
         ApplyKeepAwakeBadge();
         ApplyLidBadge();
+        ApplyCameraControls();
         ApplyStatusBadges(_cachedChargeState, _cachedStandbySupported, _cachedStandbyOn);
         PlaceWindow();
         AppWindow.Show();
@@ -388,6 +479,7 @@ public sealed partial class DashboardWindow : Window
 
         // In-process state only, and the remaining-time line needs this tick to count down.
         ApplyKeepAwakeBadge();
+        ApplyCameraControls();
 
         // Settings plus a cached capability — no vendor RPC, so it belongs on this thread too.
         ApplyLidBadge();
@@ -722,9 +814,12 @@ public sealed partial class DashboardWindow : Window
         if (standbySupported)
         {
             SetFeatureBadge(SmartStandbyBadge, SmartStandbyToggle, standbyOn);
-            SmartStandbyDetailText.Text = standbyOn
-                ? "On — deeper sleep when idle"
-                : "Off — always Modern Standby";
+            // Smart Standby works through Modern Standby and has nothing to do without it.
+            bool noModernStandby = StandbyCapability.Read() is { ModernStandby: false };
+            SmartStandbyToggle.IsEnabled = !noModernStandby;
+            SmartStandbyDetailText.Text  = noModernStandby ? "No effect while Modern Standby is off"
+                : standbyOn ? "On — hibernates by learned hours"
+                : "Off — hibernates by the Windows settings";
         }
 
         if (chargeVisible)    ApplySmartChargeCollapse();

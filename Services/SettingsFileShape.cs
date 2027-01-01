@@ -189,6 +189,11 @@ internal sealed class SettingsFile
         // The brightness displaced by a dim, waiting to be put back. State rather than a setting:
         // nothing on the page edits it, and null means the display carries its own level.
         [JsonPropertyOrder(1)] public int? ScreenSavedBrightness { get; set; }
+        [JsonPropertyOrder(2)] public bool ScreenCameraEnabled { get; set; }
+        // Nullable: a document without the keys would otherwise read no delay and the lowest sensitivity.
+        [JsonPropertyOrder(3)] public int?                     ScreenCameraDelaySeconds { get; set; }
+        [JsonPropertyOrder(4)] public ScreenCameraSensitivity? ScreenCameraSensitivity  { get; set; }
+        [JsonPropertyOrder(5)] public bool ScreenCameraBatteryAccepted { get; set; }
     }
 
     internal sealed class NotificationsGroup
@@ -320,7 +325,14 @@ internal sealed class SettingsFile
             LidDelaySavedBatterySleepSeconds = s.LidDelaySavedBatterySleepSeconds,
             LidDelaySavedBatterySleepScheme  = s.LidDelaySavedBatterySleepScheme,
         },
-        Screen = new ScreenGroup { ScreenSavedBrightness = s.ScreenSavedBrightness },
+        Screen = new ScreenGroup
+        {
+            ScreenSavedBrightness       = s.ScreenSavedBrightness,
+            ScreenCameraEnabled         = s.ScreenCameraEnabled,
+            ScreenCameraDelaySeconds    = s.ScreenCameraDelaySeconds,
+            ScreenCameraSensitivity     = s.ScreenCameraSensitivity,
+            ScreenCameraBatteryAccepted = s.ScreenCameraBatteryAccepted,
+        },
         Notifications = new NotificationsGroup
         {
             NotificationSound          = s.NotificationSound,
@@ -414,7 +426,11 @@ internal sealed class SettingsFile
         LidDelaySavedBatterySleepSeconds = LidClose.LidDelaySavedBatterySleepSeconds,
         LidDelaySavedBatterySleepScheme  = LidClose.LidDelaySavedBatterySleepScheme,
 
-        ScreenSavedBrightness = Screen.ScreenSavedBrightness,
+        ScreenSavedBrightness       = Screen.ScreenSavedBrightness,
+        ScreenCameraEnabled         = Screen.ScreenCameraEnabled,
+        ScreenCameraDelaySeconds    = Screen.ScreenCameraDelaySeconds ?? 60,
+        ScreenCameraSensitivity     = Screen.ScreenCameraSensitivity ?? Services.ScreenCameraSensitivity.High,
+        ScreenCameraBatteryAccepted = Screen.ScreenCameraBatteryAccepted,
 
         LowBatteryWarningPct       = Notifications.LowBatteryWarningPct,
         LowBatteryWarningEnabled   = Notifications.LowBatteryWarningEnabled,

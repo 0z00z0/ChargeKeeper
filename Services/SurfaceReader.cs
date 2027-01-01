@@ -23,6 +23,10 @@ internal readonly record struct SurfaceState(
     bool LidDelayOffAfterSleep,
     bool SmartStandbyRunning,
     int? ScreenBrightness,
+    bool ScreenOn,
+    bool ScreenCameraEnabled,
+    bool? ScreenPresence,
+    string? AppStatus,
     bool LowBatteryWarning,
     int LowBatteryLevel,
     bool HighBatteryWarning,
@@ -51,10 +55,10 @@ internal readonly record struct SurfaceState(
 /// a control the machine cannot honour would leave the receiver with an entity that silently does
 /// nothing.</summary>
 internal readonly record struct PublishCapabilities(
-    SmartChargeSurface SmartCharge, bool LidClose, bool SmartStandby, bool ScreenBrightness)
+    SmartChargeSurface SmartCharge, bool LidClose, bool SmartStandby, bool ScreenBrightness, bool Camera)
 {
     /// <summary>A machine with every gate open — the baseline the tests compare against.</summary>
-    public static readonly PublishCapabilities Full = new(SmartChargeSurface.Numeric, true, true, true);
+    public static readonly PublishCapabilities Full = new(SmartChargeSurface.Numeric, true, true, true, true);
 }
 
 /// <summary>
@@ -127,6 +131,10 @@ internal static class SurfaceReader
             // Read off the display rather than out of settings: the level lives in the panel, and
             // Windows or a function key moves it without this application hearing anything.
             ScreenBrightness:       ScreenBrightnessService.Current,
+            ScreenOn:               ScreenPower.IsOn,
+            ScreenCameraEnabled:    s.ScreenCameraEnabled,
+            ScreenPresence:         ScreenCameraService.Presence,
+            AppStatus:              Services.AppStatus.Current,
             LowBatteryWarning:      s.LowBatteryWarningEnabled,
             LowBatteryLevel:        s.LowBatteryWarningPct,
             HighBatteryWarning:     s.HighBatteryWarningEnabled,
@@ -169,7 +177,8 @@ internal static class SurfaceReader
         // Not a vendor read: a machine whose only screen is an external monitor reports no display
         // the brightness interface reaches, and announcing a control it cannot honour would leave
         // the receiver with a slider that does nothing.
-        ScreenBrightness: ScreenBrightnessService.IsSupported);
+        ScreenBrightness: ScreenBrightnessService.IsSupported,
+        Camera: ScreenCameraService.HasCamera);
 
     // A published reading, not a capability: the facade is best-effort by contract, and a vendor RPC
     // that does throw must not take the whole surface read with it.

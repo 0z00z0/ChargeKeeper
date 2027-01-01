@@ -29,6 +29,7 @@ internal static class ChargeControlService
         else Primitives.SetEnabled(true);
 
         AppLog.Info($"ChargeControl: Smart Charge switched {(enable ? "on" : "off")}" + cause.Clause);
+        AppStatus.Set($"Smart Charge switched {(enable ? "on" : "off")}");
         StateChanged?.Invoke();
     }
 
@@ -41,6 +42,7 @@ internal static class ChargeControlService
         AppLog.Info((ok
             ? $"ChargeControl: thresholds set to {start}/{stop}"
             : $"ChargeControl: thresholds {start}/{stop} were not accepted") + cause.Clause);
+        AppStatus.Set(ok ? $"Charge limit set to {start}/{stop}" : $"Charge limit {start}/{stop} was not accepted");
         StateChanged?.Invoke();
         return ok;
     }
@@ -54,6 +56,7 @@ internal static class ChargeControlService
         AppLog.Info((ok
             ? $"ChargeControl: charge mode set to {id}"
             : $"ChargeControl: charge mode {id} was not accepted") + cause.Clause);
+        AppStatus.Set(ok ? $"Charge mode set to {id}" : $"Charge mode {id} was not accepted");
         StateChanged?.Invoke();
         return ok;
     }
@@ -80,6 +83,8 @@ internal static class ChargeControlService
             ? $"ChargeControl: preset \"{preset.Name}\" applied ({preset.Start}/{preset.Stop})"
             : $"ChargeControl: preset \"{preset.Name}\" write rejected by the device ({preset.Start}/{preset.Stop})")
             + cause.Clause);
+        AppStatus.Set(ok ? $"Preset {preset.Name} applied ({preset.Start}/{preset.Stop})"
+                         : $"Preset {preset.Name} was not accepted");
         StateChanged?.Invoke();
         return ok ? PresetActivation.Applied : PresetActivation.DeviceRefused;
     }

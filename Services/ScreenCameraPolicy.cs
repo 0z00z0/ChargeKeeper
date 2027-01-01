@@ -1,0 +1,108 @@
+namespace ChargeKeeper.Services;
+
+/// <summary>Why camera control leaves the screen on.</summary>
+internal enum CameraPause { None, RestartPending, LidShut, KeepAwake, Battery }
+
+/// <summary>How far and how small a change has to be to count.</summary>
+internal enum ScreenCameraSensitivity { Low, Medium, High, Highest }
+
+internal readonly record struct ScreenCameraInputs(bool Enabled, CameraPause Pause, bool ScreenOffByUs, TimeSpan Delay);
+
+internal readonly record struct ScreenCameraStep(bool CameraWanted, bool TurnOff, bool TurnOn);
+
+/// <summary>When the camera is open and when the screen goes off and on. Pure: the clock is passed in.</summary>
+internal sealed class ScreenCameraPolicy
+{
+    public static readonly TimeSpan Lead            = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan IgnoreAfterOpen = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan IgnoreAfterOff  = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan HitWindow       = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan FrameTimeout    = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan Retry           = TimeSpan.FromSeconds(10);
+
+    private DateTime _lastActivity;
+    private DateTime? _openedAt, _offAt, _lastFrame, _lastHit, _retryAt;
+
+    public ScreenCameraPolicy(DateTime now) => _lastActivity = now;
+
+    public bool Failed => _retryAt is not null;
+
+    /// <summary>The share of changed pixels that counts as movement, in percent.</summary>
+    public static double Threshold(ScreenCameraSensitivity s) => s switch
+    {
+        ScreenCameraSensitivity.Low     => 4,
+        ScreenCameraSensitivity.Medium  => 2,
+        ScreenCameraSensitivity.Highest => 0.6,
+        _ => 1,
+    };
+
+    public void Activity(DateTime now) => _lastActivity = now;
+
+    public void CameraOpened(DateTime now)
+    {
+        _openedAt = now;
+        _lastFrame = now;
+        _lastHit = null;
+    }
+
+    public void CameraClosed() => _openedAt = _lastFrame = _lastHit = null;
+
+    public void CameraFailed(DateTime now)
+    {
+        CameraClosed();
+        _retryAt = now + Retry;
+    }
+
+    public void ScreenTurnedOff(DateTime now) => _offAt = now;
+    public void ScreenTurnedOn() => _offAt = null;
+
+    /// <summary>A frame arrived, which ends a failure and restarts the delay.</summary>
+    public void Frame(DateTime now)
+    {
+        _lastFrame = now;
+        if (_retryAt is null) return;
+        _retryAt = null;
+        _lastActivity = now;
+    }
+
+    /// <summary>True where this frame confirms movement: a second hit within the window.</summary>
+    public bool Motion(DateTime now, double percent, double threshold)
+    {
+        if (percent < threshold) return false;
+        if (_openedAt is not { } opened || now - opened < IgnoreAfterOpen) return false;
+        if (_offAt is { } off && now - off < IgnoreAfterOff) return false;
+
+        bool confirmed = _lastHit is { } hit && now - hit <= HitWindow;
+        _lastHit = now;
+        if (confirmed) _lastActivity = now;
+        return confirmed;
+    }
+
+    public ScreenCameraStep Tick(DateTime now, ScreenCameraInputs i)
+    {
+        if (!i.Enabled || i.Pause != CameraPause.None)
+        {
+            // The delay starts afresh when control resumes.
+            _lastActivity = now;
+            _retryAt = null;
+            return new(false, false, i.Enabled && i.ScreenOffByUs);
+        }
+
+        if (_openedAt is not null && _lastFrame is { } last && now - last > FrameTimeout) CameraFailed(now);
+
+        // Without a camera nothing can wake the screen, so it stays on.
+        if (_retryAt is { } retry)
+            return new(now >= retry, false, i.ScreenOffByUs);
+
+        if (i.ScreenOffByUs) return new(true, false, false);
+
+        var idle = now - _lastActivity;
+        bool wanted = idle >= i.Delay - Lead;
+        bool off = idle >= i.Delay && _openedAt is { } o && now - o >= IgnoreAfterOpen;
+        return new(wanted, off, false);
+    }
+
+    /// <summary>Whether somebody is there, or null while nothing can be said.</summary>
+    public bool? Presence(DateTime now, ScreenCameraInputs i) =>
+        !i.Enabled || i.Pause != CameraPause.None || Failed ? null : now - _lastActivity < i.Delay;
+}

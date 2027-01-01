@@ -78,6 +78,11 @@ internal static class UnpublishedSettings
         // level itself is read off the display, so this moving publishes nothing.
         nameof(AppSettings.ScreenSavedBrightness),
 
+        // How the camera behaves; whether it is on is published.
+        nameof(AppSettings.ScreenCameraDelaySeconds),
+        nameof(AppSettings.ScreenCameraSensitivity),
+        nameof(AppSettings.ScreenCameraBatteryAccepted),
+
         // The named scripts. They run on this machine's own state changes and are deliberately
         // absent from the MQTT surface, so editing one reaches nothing outside this process.
         nameof(AppSettings.Scripts),

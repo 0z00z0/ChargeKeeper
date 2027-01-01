@@ -66,6 +66,9 @@ internal static class CrashDumps
     {
         int i = Array.FindIndex(args, a => string.Equals(a, DebugArg, StringComparison.OrdinalIgnoreCase));
         if (i < 0) return DebugCommand.None;
+        // "/debug camera" is the camera probe's, and must not arm crash capture.
+        if (i + 1 < args.Length && string.Equals(args[i + 1], "camera", StringComparison.OrdinalIgnoreCase))
+            return DebugCommand.None;
 
         bool off = i + 1 < args.Length &&
                    string.Equals(args[i + 1], DebugOffValue, StringComparison.OrdinalIgnoreCase);

@@ -10,8 +10,9 @@ Two power features, without opening the slow Lenovo Vantage app:
 - **Smart Charge** — battery charge threshold. On Lenovo, via the Lenovo Power Manager local-RPC
   interface (the same one Lenovo Vantage uses), through a small native bridge (`LenPower.dll`).
   On HP, via the `root\HP\InstrumentedBIOS` WMI namespace — no native component needed.
-- **Smart Standby** — Modern Standby scheduling, via the `LenovoSmartStandby` Windows service.
-  Lenovo only.
+- **Smart Standby** — hibernates the computer once the hours it has learned as active are over, via
+  the `LenovoSmartStandby` service and the same setting Lenovo Vantage changes. Off leaves the Windows
+  settings in charge. Lenovo only, and without effect while Modern Standby is switched off.
 
 Left-click the tray icon for a battery dashboard (arc gauge with live % and charge-rate, threshold
 tick markers, adjustable start/stop sliders, and one button per saved preset); right-click for
@@ -56,6 +57,14 @@ says the same in words, and `%AppData%\ChargeKeeper\Logs\app.log` carries the re
   Windows battery sleep timeout to Never, because on battery Windows would otherwise sleep the
   computer five minutes after that timeout however long the wait; the previous value is put back
   when the wait ends, or at the next start if the app was killed first.
+- **Camera screen control** — turns the screen off after a chosen time without movement or input,
+  and on again at movement in front of the camera (infrared where there is one). The picture is
+  compared in memory; **no image is stored or sent**. Switched from the dashboard's camera button,
+  Settings → Screen, or MQTT.
+- **Run with screen off** — keeps programs running with the screen off by switching Modern Standby
+  off (`PlatformAoAcOverride`). It needs a restart, and closing the lid or pressing the power button
+  then sleeps or hibernates as the computer's other sleep states allow. Camera screen control
+  switches it on; uninstalling puts the earlier value back.
 - **Configurable startup delay** — wait N seconds before the app initialises at sign-in (Settings
   window → General).
 - **Three tray icon styles** — the arc gauge, the reading as a number, or a battery whose interior
@@ -289,17 +298,17 @@ packages). The only **non-Microsoft** dependencies are:
 ## MQTT
 
 ChargeKeeper can publish its battery, charge and settings surface to an MQTT broker. When enabled it
-connects to your broker and announces a single **ChargeKeeper** device with fifty-seven entities — battery
+connects to your broker and announces a single **ChargeKeeper** device with sixty-one entities — battery
 level and state, charge power, on-AC, battery health and the raw capacities, the system temperature
 and its recommended maximum where a reading is available, the Smart Charge limit
 and preset, Keep Awake, lid handling with both of its sleep conditions, the screen brightness, the
-warning thresholds, the
+screen itself and camera screen control, the latest status line, the warning thresholds, the
 detected network, and the app's own diagnostics — including what it last did, what the lid switch
 last reported and when, and what its lid-close wait and keep-awake hold are doing now. An availability topic, with a Last-Will, marks the
 device offline if the app stops.
 
 Each entity has **its own bare topic carrying a plain value** — no JSON payload and no templates — so
-a shell script or a flow engine reads one with no parsing. Thirty-three of them take commands, and a
+a shell script or a flow engine reads one with no parsing. Thirty-five of them take commands, and a
 value the app will not act on is refused with a reason rather than silently clamped.
 
 The entities are announced with the **Home Assistant MQTT Discovery** convention — an openly

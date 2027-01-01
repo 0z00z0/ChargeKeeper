@@ -9,6 +9,14 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.20.0
+
+- Camera screen control turns the screen off when nobody is there and on again at movement in front
+  of the camera, with no image stored or sent; Run with screen off keeps programs running meanwhile
+  and needs a restart (#265).
+- The Smart Standby switch changes the Lenovo setting the service obeys, so it takes effect (#266).
+- The axis labels on the App diagnostics graph no longer overlap or lose their units (#264).
+
 ## 2.19.2
 
 - Switching Lid delay on from the dashboard, by its switch or a quick pick, shows the same

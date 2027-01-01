@@ -24,6 +24,13 @@ internal static class Program
 
         // "/debug [on|off]" is a command, not a launch, and must be handled ahead of the
         // single-instance guard: the tray app is normally already running and would win the mutex.
+        // Also ahead of the guard, for the same reason.
+        if (startup.CameraProbeSeconds is { } seconds)
+        {
+            Task.Run(() => CameraProbe.RunAsync(seconds)).GetAwaiter().GetResult();
+            return;
+        }
+
         if (startup.IsDebugCommand)
         {
             CrashDumps.TryHandleDebugCommand(Environment.GetCommandLineArgs(), CrashDumps.DumpDir);

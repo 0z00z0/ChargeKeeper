@@ -36,7 +36,7 @@ internal sealed record MqttEntitySources
 }
 
 /// <summary>
-/// ChargeKeeper's published surface: fifty-seven entities, their groups, their capability gates and
+/// ChargeKeeper's published surface: sixty-one entities, their groups, their capability gates and
 /// the domain seam each inbound command lands on. Pure — nothing here touches a broker or a settings
 /// singleton, so the same table composes in a test.
 /// </summary>
@@ -86,6 +86,10 @@ internal static class MqttEntityCatalog
 
     public const string ScreenBrightness        = "screen_brightness";
     public const string ScreenBrightnessRestore = "screen_brightness_restore";
+    public const string ScreenPowerSwitch       = "screen_power";
+    public const string ScreenCameraControl     = "screen_camera_control";
+    public const string ScreenPresence          = "screen_presence";
+    public const string AppStatusMessage        = "app_status";
 
     public const string LowBatteryWarning  = "low_battery_warning";
     public const string LowBatteryLevel    = "low_battery_level";
@@ -468,7 +472,7 @@ internal static class MqttEntityCatalog
             new MqttSwitch
             {
                 EntityId = SmartStandby, Name = "Smart Standby", Group = MqttPublishGroups.LidClose,
-                Description = "Puts the computer into a deeper sleep after a period of inactivity; a manual sleep is unaffected.",
+                Description = "Hibernates once the learned active hours are over; off leaves the Windows settings in charge.",
                 Icon = "mdi:sleep", Debounce = MqttConnection.ReflectDebounce,
                 Include = () => s.Capabilities().SmartStandby,
                 Read = () => surface()?.SmartStandbyRunning,
@@ -501,6 +505,36 @@ internal static class MqttEntityCatalog
                 Include = () => s.Capabilities().ScreenBrightness,
                 Press = () => MqttCommandVerdict.Accept(
                     () => set.RestoreScreenBrightness(ScreenBrightnessRestore)),
+            },
+
+            new MqttSwitch
+            {
+                EntityId = ScreenPowerSwitch, Name = "Screen power", Group = MqttPublishGroups.Screen,
+                Description = "Whether the screen is on; switching it off is refused while Modern Standby is active or Keep Awake holds it.",
+                Icon = "mdi:monitor", Debounce = MqttConnection.ReflectDebounce,
+                Read = () => surface()?.ScreenOn,
+                Apply = on => set.ScreenPowerRefusal(on) is { } why
+                    ? MqttCommandVerdict.Refuse(why)
+                    : MqttCommandVerdict.Accept(() => set.SetScreenPower(on, ScreenPowerSwitch)),
+            },
+            new MqttSwitch
+            {
+                EntityId = ScreenCameraControl, Name = "Screen camera control", Group = MqttPublishGroups.Screen,
+                Description = "The camera turns the screen on at movement and off when nobody is there; no image is stored or sent.",
+                Icon = "mdi:camera", Debounce = MqttConnection.ReflectDebounce,
+                Include = () => s.Capabilities().Camera,
+                Read = () => surface()?.ScreenCameraEnabled,
+                Apply = on => set.ScreenCameraRefusal(on) is { } why
+                    ? MqttCommandVerdict.Refuse(why)
+                    : MqttCommandVerdict.Accept(() => set.SetScreenCamera(on, ScreenCameraControl)),
+            },
+            new MqttBinarySensor
+            {
+                EntityId = ScreenPresence, Name = "Screen presence", Group = MqttPublishGroups.Screen,
+                Description = "On from movement or input until the delay ends, with no value while camera control is off or paused.",
+                DeviceClass = "occupancy",
+                Include = () => s.Capabilities().Camera,
+                Read = () => surface()?.ScreenPresence,
             },
 
             // ── Notifications ────────────────────────────────────────────────────────────────────
@@ -665,6 +699,14 @@ internal static class MqttEntityCatalog
                 Mode = MqttNumberMode.Box, Debounce = MqttConnection.ReflectDebounce,
                 Read = () => surface()?.DowntimeGapMinutes,
                 Apply = value => MqttCommandVerdict.Accept(() => set.SetDowntimeGap(Whole(value))),
+            },
+
+            new MqttSensor
+            {
+                EntityId = AppStatusMessage, Name = "App status", Group = MqttPublishGroups.AppDiagnostics,
+                Description = "The latest thing ChargeKeeper reports, with no value after one minute.",
+                Category = MqttEntityCategory.Diagnostic, Icon = "mdi:message-text-outline",
+                Read = () => surface()?.AppStatus,
             },
 
             // What the application itself is doing, and what the platform told it. Seven readings,

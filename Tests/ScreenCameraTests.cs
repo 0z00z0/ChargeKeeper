@@ -1,0 +1,109 @@
+using ChargeKeeper.Services;
+using Xunit;
+
+namespace ChargeKeeper.Tests;
+
+/// <summary>The decisions that can leave a screen dark or a power setting changed.</summary>
+public class ScreenCameraTests
+{
+    private static readonly DateTime Start = new(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+    private static DateTime At(double seconds) => Start.AddSeconds(seconds);
+
+    private static ScreenCameraInputs Inputs(bool off = false, CameraPause pause = CameraPause.None) =>
+        new(true, pause, off, TimeSpan.FromSeconds(60));
+
+    [Fact]
+    public void TheScreenGoesOffAfterTheDelay_WithTheCameraAlreadyOpen()
+    {
+        var policy = new ScreenCameraPolicy(Start);
+        Assert.False(policy.Tick(At(49), Inputs()).CameraWanted);
+        Assert.True(policy.Tick(At(50), Inputs()).CameraWanted);
+        policy.CameraOpened(At(50));
+        Assert.False(policy.Tick(At(59), Inputs()).TurnOff);
+        policy.Frame(At(59));
+        Assert.True(policy.Tick(At(60), Inputs()).TurnOff);
+    }
+
+    [Fact]
+    public void MovementNeedsTwoHits()
+    {
+        var policy = new ScreenCameraPolicy(Start);
+        policy.CameraOpened(Start);
+        Assert.False(policy.Motion(At(5), 3, 1));
+        Assert.False(policy.Motion(At(8), 3, 1));   // outside the window of the first
+        Assert.True(policy.Motion(At(9), 3, 1));
+    }
+
+    [Theory]
+    [InlineData((int)CameraPause.RestartPending)]
+    [InlineData((int)CameraPause.LidShut)]
+    [InlineData((int)CameraPause.KeepAwake)]
+    [InlineData((int)CameraPause.Battery)]
+    public void APauseTurnsTheScreenBackOn(int pause)
+    {
+        var step = new ScreenCameraPolicy(Start).Tick(At(100), Inputs(off: true, (CameraPause)pause));
+        Assert.Equal(new ScreenCameraStep(false, false, true), step);
+    }
+
+    [Fact]
+    public void ACameraThatStopsDeliveringTurnsTheScreenOn()
+    {
+        var policy = new ScreenCameraPolicy(Start);
+        policy.CameraOpened(Start);
+        var step = policy.Tick(At(16), Inputs(off: true));
+        Assert.True(step.TurnOn);
+        Assert.False(step.TurnOff);
+    }
+
+    private sealed class Store : IStandbyOverrideStore
+    {
+        public int? Override { get; set; }
+        public StandbyOverrideRecord? Record { get; set; }
+    }
+
+    private static ModernStandbySwitch Switch(Store store) =>
+        new(store, () => new StandbyCapability(true, false), () => Start, () => At(-60));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public void SwitchingOffPutsTheEarlierOverrideBack(int? earlier)
+    {
+        var store = new Store { Override = earlier };
+        var standby = Switch(store);
+
+        standby.Set(true);
+        Assert.Equal(0, store.Override);
+        Assert.Equal(RunScreenOffState.PendingOn, standby.State);
+
+        standby.Set(false);
+        Assert.Equal(earlier, store.Override);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CameraControlLeavesTheSwitchAsItFoundIt(bool chosenBefore)
+    {
+        var store = new Store();
+        var standby = Switch(store);
+        if (chosenBefore) standby.Set(true);
+
+        standby.FollowCamera(true);
+        standby.FollowCamera(false);
+
+        Assert.Equal(chosenBefore, standby.IsChosen);
+    }
+
+    [Fact]
+    public void TheStatusTextClearsAfterAMinute()
+    {
+        var now = Start;
+        var status = new AppStatusText(() => now);
+        status.Set("Screen turned off");
+        now = At(59);
+        Assert.Equal("Screen turned off", status.Current);
+        now = At(60);
+        Assert.Null(status.Current);
+    }
+}

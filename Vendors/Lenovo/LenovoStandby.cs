@@ -5,34 +5,38 @@ using Microsoft.Win32;
 
 namespace ChargeKeeper.Vendors.Lenovo;
 
-/// <summary>
-/// Controls the <c>LenovoSmartStandby</c> Windows service, which schedules when Modern Standby
-/// (S0 Low Power Idle) is active based on learned usage patterns. Starting, stopping or changing
-/// the startup type requires elevation.
-/// </summary>
+// Lenovo Smart Standby is a service that obeys a setting, the one Vantage changes: it does nothing
+// at 0, reads a new value only when restarted, and writing either needs elevation.
 internal sealed class LenovoStandby : IStandbyProvider
 {
     private const string ServiceName  = "LenovoSmartStandby";
     private const string RegistryPath = @"SYSTEM\CurrentControlSet\Services\LenovoSmartStandby";
 
+    // The setting lives in the 32-bit view.
+    private const string SettingPath  = @"SOFTWARE\Lenovo\SmartStandby";
+    private const string SettingName  = "IsEnabled";
+
     private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Whether the Lenovo power stack is installed. This probes rather than asserts because
-    /// <c>VendorCatalog</c> falls back to this module when no vendor answers, so it is also the
-    /// active module on non-Lenovo hardware.
+    /// Whether the Lenovo power stack is installed and carries its setting. This probes rather than
+    /// asserts because <c>VendorCatalog</c> falls back to this module when no vendor answers, so it
+    /// is also the active module on non-Lenovo hardware.
     /// </summary>
-    public bool IsSupported => ServiceIsInstalled();
+    public bool IsSupported => ServiceIsInstalled() && ReadSetting() is not null;
 
     public bool IsRunning()
     {
         try
         {
             using var svc = new ServiceController(ServiceName);
-            return svc.Status == ServiceControllerStatus.Running;
+            return IsOn(ReadSetting(), svc.Status == ServiceControllerStatus.Running);
         }
         catch { return false; }
     }
+
+    /// <summary>On only when the setting is on and the service that obeys it is running.</summary>
+    internal static bool IsOn(int? setting, bool serviceRunning) => setting == 1 && serviceRunning;
 
     public bool SetEnabled(bool enable)
     {
@@ -40,23 +44,45 @@ internal sealed class LenovoStandby : IStandbyProvider
         {
             using var svc = new ServiceController(ServiceName);
 
-            // Startup type first, so a reboot mid-operation still lands in the intended state.
-            SetStartupType(enable ? ServiceStartMode.Automatic : ServiceStartMode.Disabled);
+            // Automatic either way: switched off, the service stays running so Vantage can still
+            // read and change the setting. First, so a reboot mid-operation lands in the same state.
+            SetStartupType(ServiceStartMode.Automatic);
+            if (!WriteSetting(enable ? 1 : 0)) return false;
 
-            if (enable && svc.Status != ServiceControllerStatus.Running)
-            {
-                svc.Start();
-                svc.WaitForStatus(ServiceControllerStatus.Running, StatusTimeout);
-            }
-            else if (!enable && svc.Status == ServiceControllerStatus.Running)
+            // A running service ignores the written value until it restarts.
+            if (svc.Status == ServiceControllerStatus.Running)
             {
                 svc.Stop();
                 svc.WaitForStatus(ServiceControllerStatus.Stopped, StatusTimeout);
             }
+            svc.Start();
+            svc.WaitForStatus(ServiceControllerStatus.Running, StatusTimeout);
 
             return true;
         }
         catch { return false; }
+    }
+
+    private static int? ReadSetting()
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+            using var key = root.OpenSubKey(SettingPath);
+            return key?.GetValue(SettingName) as int?;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Writes the setting only where it already exists: a missing one means not supported.</summary>
+    private static bool WriteSetting(int value)
+    {
+        if (ReadSetting() is null) return false;
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+        using var key = root.OpenSubKey(SettingPath, writable: true);
+        if (key is null) return false;
+        key.SetValue(SettingName, value, RegistryValueKind.DWord);
+        return true;
     }
 
     /// <summary>Through the service control manager: a registry write is not seen until the next boot.</summary>

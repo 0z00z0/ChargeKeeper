@@ -123,6 +123,7 @@ internal static class TravelOverrideService
                 ? "TravelOverride: the cap is lifted for one charge"
                 : "TravelOverride: lifting the cap was rejected by the device — thresholds unchanged")
                 + cause.Clause);
+            AppStatus.Set("Charge to 100 % started");
 
             StateChanged?.Invoke();   // refresh the tooltip now, don't wait for a battery event
         });
@@ -236,6 +237,7 @@ internal static class TravelOverrideService
             if (!keepSchedule) ClearSchedule(s);
         });
 
+        AppStatus.Set("Charge to 100 % ended");
         StateChanged?.Invoke();   // tray tooltip + menu resync immediately
     }
 

@@ -8,7 +8,8 @@ control. Runs on ThinkPad laptops today; built to support more hardware over tim
 | Feature | Mechanism | Admin required |
 |---------|-----------|----------------|
 | **Smart Charge** | Lenovo Power Manager RPC via `LenPower.dll` bridge | ✓ |
-| **Smart Standby** | `LenovoSmartStandby` Windows service | ✓ |
+| **Smart Standby** | `LenovoSmartStandby` service and its setting | ✓ |
+| **Camera screen control** | Camera frames compared in memory; none stored or sent | ✓ |
 
 ## Running
 
@@ -22,6 +23,9 @@ dotnet run
 ```
 
 ### Command-line switches
+
+`ChargeKeeper.exe /debug camera 30` writes to `app.log` which cameras there are, which one is used
+and how much of its picture changes, for 30 seconds. It changes nothing and stores no image.
 
 | Switch | Purpose |
 |--------|---------|
@@ -127,7 +131,12 @@ Appears bottom-right above the taskbar.  Closes on focus loss.  Refreshes every 
 - **Smart Charge badge** — shows current thresholds; expands to reveal Start/Stop sliders when
   Smart Charge is enabled. Sliders are constrained (≥ 5% gap); **Apply** writes the new thresholds
   immediately via `LenSetChargeThreshold`
-- **Smart Standby badge** — shows service running state
+- **Smart Standby badge** — on while the computer hibernates by learned active hours; unavailable
+  while Modern Standby is off
+- **Camera button** — switches camera screen control; on battery it asks first. Shown only where
+  there is a camera
+- **Run with screen off badge** — switches Modern Standby off or back on, with **Restart now** while
+  the change waits for a restart
 - **Keep Awake badge** — with no session it reads *normal sleep settings*; with one running it shows
   how much of the session is left, then a tappable phrase reading *screen stays on* or *screen
   sleeps*. Tapping the phrase switches the screen hold and re-applies it to the session already
@@ -168,6 +177,8 @@ The dashboard's collapsible **Settings** expander exposes:
 | **Startup delay** | Seconds to wait before the app initialises at sign-in — keeps it off the critical path when many elevated apps start at once |
 | **Tray icon style** | Arc gauge, Numeric % or Battery fill |
 | **Percentage icon** | A second, display-only tray icon carrying the charge level as a number. Unavailable while Numeric % is the style, which already shows it. Windows files a new tray icon behind the overflow chevron, so drag it out once to keep it on the taskbar |
+| **Camera screen control** | Settings → Screen. Turns the screen off after the chosen time without movement or input and on at movement. Delay and sensitivity are chosen there. It pauses while the lid is shut, while Keep Awake holds the screen, and on battery unless accepted. A camera that fails leaves the screen on. No image is stored or sent |
+| **Run with screen off** | Settings → Screen. Writes `PlatformAoAcOverride` = 0, which switches off Modern Standby at the next restart; switching it off, or uninstalling, puts the earlier value back |
 | **Lid delay** | Keeps the computer awake for a set time, or until the battery reaches a target, after the lid closes, then sleeps it. While it is on, the Windows lid-close action is set to "Do nothing". While a lid-close wait runs, the Windows battery sleep timeout is set to Never and the previous value is put back when the wait ends, or at the next start if the app was killed first — on battery Windows would otherwise sleep the computer five minutes after that timeout, however long the wait. Each change and each restore is written to `app.log` with its cause |
 | **Use the temperature ceiling** | Ends a lid-close wait early and sleeps the computer once it reaches the chosen temperature, ahead of the delay and the battery target. Off by default, and offered only where a temperature reading is available on this computer. Sleep, never shutdown; what happened is said at the next wake |
 | **Icons in the main tray (experimental)** | Asks Windows to keep both icons on the taskbar rather than behind the overflow chevron. Off by default. Experimental because Windows offers no supported way to do it: on a version that stores the setting differently it does nothing at all, and switching it off puts back whatever was there before |

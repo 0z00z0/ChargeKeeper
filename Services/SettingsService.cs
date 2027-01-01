@@ -292,6 +292,13 @@ internal sealed class AppSettings
     /// nothing is owed back. Written by <see cref="SettingsScreenBrightnessRecord"/> alone.</summary>
     public int? ScreenSavedBrightness { get; set; }
 
+    public bool ScreenCameraEnabled { get; set; }
+    public int ScreenCameraDelaySeconds { get; set; } = 60;
+    public ScreenCameraSensitivity ScreenCameraSensitivity { get; set; } = ScreenCameraSensitivity.High;
+
+    /// <summary>Running on battery was accepted; lasts until camera control is switched off.</summary>
+    public bool ScreenCameraBatteryAccepted { get; set; }
+
     /// <summary>Never defaulted on: it parks a Windows power setting outside the app for as long as it runs.</summary>
     public bool LidDelayEnabled { get; set; } = false;
 

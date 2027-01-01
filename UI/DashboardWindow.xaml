@@ -56,8 +56,30 @@
 
             <!-- The shared quick-button chrome, with the square footprint and zero padding a glyph
                  needs in place of the row metrics. -->
-            <Button Grid.Column="1"
-                    x:Name="SettingsButton"
+            <StackPanel Grid.Column="1" x:Name="HeaderButtons" Orientation="Horizontal" Spacing="4">
+            <ToggleButton x:Name="CameraButton"
+                          Style="{StaticResource TimeScaleButtonStyle}"
+                          Width="28" Height="28"
+                          Padding="0"
+                          VerticalAlignment="Center"
+                          Visibility="Collapsed"
+                          AutomationProperties.Name="Camera screen control"
+                          Click="OnCameraButton">
+                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14"/>
+                <FlyoutBase.AttachedFlyout>
+                    <Flyout x:Name="CameraBatteryFlyout" ShouldConstrainToRootBounds="True">
+                        <StackPanel MaxWidth="260" Spacing="8">
+                            <TextBlock Text="On battery, this drains faster and the computer no longer sleeps by itself."
+                                       TextWrapping="Wrap" FontSize="12"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="Switch on" Style="{StaticResource TimeScaleButtonStyle}" Click="OnCameraBatteryAccept"/>
+                                <Button Content="Cancel" Style="{StaticResource TimeScaleButtonStyle}" Click="OnCameraBatteryCancel"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </FlyoutBase.AttachedFlyout>
+            </ToggleButton>
+            <Button x:Name="SettingsButton"
                     Style="{StaticResource TimeScaleButtonStyle}"
                     Width="28" Height="28"
                     Padding="0"
@@ -67,6 +89,7 @@
                     Click="OnSettingsButton">
                 <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" FontSize="14"/>
             </Button>
+            </StackPanel>
         </Grid>
 
         <!-- Gauge left, stats filling the remaining width. -->
@@ -423,6 +446,87 @@
                 </StackPanel>
             </Border>
 
+            <Border x:Name="RunScreenOffBadge"
+                    CornerRadius="6"
+                    Padding="10,5">
+                <StackPanel Spacing="6">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="RunScreenOffExpandedHeader"
+                                    Grid.Column="0" Spacing="1">
+                            <TextBlock Text="Run with screen off"
+                                       Style="{StaticResource DashboardHeaderStyle}">
+                                <ToolTipService.ToolTip>
+                                    <ToolTip>
+                                        <StackPanel MaxWidth="280" Spacing="6">
+                                            <TextBlock Text="Switches off Modern Standby, the sleep that starts when the screen goes off."
+                                                       FontWeight="SemiBold"
+                                                       FontSize="13"
+                                                       TextWrapping="Wrap"/>
+                                            <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.85"
+                                                       Text="Needs a restart."/>
+                                        </StackPanel>
+                                    </ToolTip>
+                                </ToolTipService.ToolTip>
+                            </TextBlock>
+                            <TextBlock x:Name="RunScreenOffDetailText"
+                                       Text="—"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       MaxLines="2"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <StackPanel x:Name="RunScreenOffCollapsedHeader"
+                                    Grid.Column="0" Orientation="Horizontal" Spacing="6"
+                                    VerticalAlignment="Center"
+                                    Visibility="Collapsed">
+                            <TextBlock Text="Run with screen off" Style="{StaticResource DashboardHeaderStyle}"/>
+                            <TextBlock Text="Off" FontSize="11" VerticalAlignment="Bottom" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1"
+                                      x:Name="RunScreenOffToggle"
+                                      OnContent=""
+                                      OffContent=""
+                                      MinWidth="0"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.Name="Run with screen off"
+                                      Toggled="OnRunScreenOffToggled"/>
+                        <Border Grid.Column="2" x:Name="RunScreenOffChevronHost"
+                                Width="20" Height="20" Margin="4,0,0,0"
+                                Background="Transparent"
+                                VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="Collapsed"
+                                Tapped="OnRunScreenOffCollapsedRowTapped">
+                            <FontIcon x:Name="RunScreenOffChevronGlyph"
+                                      FontFamily="Segoe Fluent Icons" Glyph="&#xE70D;" FontSize="10"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                        </Border>
+                    </Grid>
+                    <Button x:Name="RestartButton"
+                            Content="Restart now"
+                            Style="{StaticResource TimeScaleButtonStyle}"
+                            HorizontalAlignment="Stretch"
+                            Visibility="Collapsed">
+                        <Button.Flyout>
+                            <Flyout ShouldConstrainToRootBounds="True">
+                                <StackPanel MaxWidth="260" Spacing="8">
+                                    <TextBlock Text="Restart the computer now?" FontSize="12"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                        <Button Content="Restart" Style="{StaticResource TimeScaleButtonStyle}" Click="OnRestartConfirmed"/>
+                                        <Button Content="Cancel" Style="{StaticResource TimeScaleButtonStyle}" Click="OnRestartCancelled"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <Border x:Name="SmartStandbyBadge"
                     CornerRadius="6"
                     Padding="10,5">
@@ -440,12 +544,12 @@
                             <ToolTipService.ToolTip>
                                 <ToolTip>
                                     <StackPanel MaxWidth="280" Spacing="6">
-                                        <TextBlock Text="Puts the computer into a deeper sleep when idle."
+                                        <TextBlock Text="Hibernates the computer once the learned active hours are over."
                                                    FontWeight="SemiBold"
                                                    FontSize="13"
                                                    TextWrapping="Wrap"/>
                                         <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.85"
-                                                   Text="A manual sleep is unaffected."/>
+                                                   Text="Off leaves the Windows settings in charge."/>
                                     </StackPanel>
                                 </ToolTip>
                             </ToolTipService.ToolTip>

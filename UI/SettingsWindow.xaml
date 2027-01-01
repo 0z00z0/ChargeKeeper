@@ -412,6 +412,71 @@
                                             Description="Puts back the level from before the first change.">
                         <Button x:Name="ScreenRestoreBtn" Content="Restore" Click="OnScreenRestore"/>
                     </controls:SettingsCard>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                        <TextBlock Text="Camera" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center"/>
+                        <zz:InfoIcon Subject="the camera"
+                                     Info="Uses the infrared camera when there is one. No image is stored or sent."/>
+                    </StackPanel>
+
+                    <controls:SettingsCard x:Name="CameraCard"
+                                            Header="Camera screen control"
+                                            Description="Screen off when nobody is there, on at movement.">
+                        <ToggleSwitch x:Name="CameraToggle" OnContent="On" OffContent="Off" Toggled="OnCameraToggled">
+                            <FlyoutBase.AttachedFlyout>
+                                <Flyout x:Name="CameraToggleFlyout">
+                                    <StackPanel MaxWidth="260" Spacing="8">
+                                        <TextBlock Text="On battery, this drains faster and the computer no longer sleeps by itself."
+                                                   TextWrapping="Wrap" FontSize="12"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                            <Button Content="Switch on" Click="OnSettingsCameraAccept"/>
+                                            <Button Content="Cancel" Click="OnSettingsCameraCancel"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Flyout>
+                            </FlyoutBase.AttachedFlyout>
+                        </ToggleSwitch>
+                    </controls:SettingsCard>
+                    <TextBlock x:Name="CameraCaptionText"
+                               FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="Collapsed"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Button x:Name="CameraSettingsButton" Content="Open camera settings"
+                            Visibility="Collapsed" Click="OnOpenCameraSettings"/>
+
+                    <controls:SettingsCard x:Name="CameraDelayCard"
+                                            Header="Turn off after"
+                                            Description="Time without movement or input.">
+                        <ComboBox x:Name="CameraDelayCombo" MinWidth="160" SelectionChanged="OnCameraDelayChanged"/>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard x:Name="CameraSensitivityCard"
+                                            Header="Sensitivity"
+                                            Description="Higher reaches further and reacts to smaller changes.">
+                        <ComboBox x:Name="CameraSensitivityCombo" MinWidth="160" SelectionChanged="OnCameraSensitivityChanged"/>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="Run with screen off"
+                                            Description="Programs keep running with the screen off. Needs a restart.">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <zz:InfoIcon Subject="running with the screen off"
+                                         Info="Switches off Modern Standby, the sleep that starts when the screen goes off. Needs a restart."/>
+                            <ToggleSwitch x:Name="ScreenOffToggle" OnContent="On" OffContent="Off" Toggled="OnScreenOffToggled"/>
+                        </StackPanel>
+                    </controls:SettingsCard>
+                    <Button x:Name="ScreenOffRestartButton" Content="Restart now" Visibility="Collapsed">
+                        <Button.Flyout>
+                            <Flyout>
+                                <StackPanel MaxWidth="260" Spacing="8">
+                                    <TextBlock Text="Restart the computer now?" FontSize="12"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                        <Button Content="Restart" Click="OnSettingsRestartConfirmed"/>
+                                        <Button Content="Cancel" Click="OnSettingsRestartCancelled"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
 
                 <StackPanel x:Name="NotificationsPanel" Spacing="4" Visibility="Collapsed">
@@ -727,7 +792,7 @@
 
                     <!-- Collapsed until ShowSection shows its page, so it never repaints behind
                          another page. -->
-                    <local:PerformanceGraphControl x:Name="PerformanceGraph" Margin="0,8,0,0" Visibility="Collapsed"/>
+                    <local:PerformanceGraphControl x:Name="PerformanceGraph" PlotAreaHeight="126" Margin="0,8,0,0" Visibility="Collapsed"/>
 
                     <zz:SettingsSectionHeader Heading="Advanced"/>
                     <!-- Vertical, as the Keep Awake page's session card: beside a row of three buttons

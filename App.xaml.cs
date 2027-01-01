@@ -281,6 +281,9 @@ public partial class App : Application
         // Its own lid subscription, independent of Lid delay: a script bound to the lid must run
         // whether or not that feature is switched on.
         ScriptLidTrigger.Start();
+        // After the lid subscription, which its pause reads. The screen messages go to the host window.
+        AppChangeLog.Recorded += () => { if (AppChangeLog.Last is { } c) AppStatus.Set(AppChangeLog.Label(c.What)); };
+        ScreenCameraService.Start(WinRT.Interop.WindowNative.GetWindowHandle(_hostWindow));
 
         // The MQTT publisher. Inert unless the module's own settings say publishing is on and a
         // broker host is set; the move of that block out of settings.json runs inside the ctor,
@@ -326,6 +329,8 @@ public partial class App : Application
         // A lid close, a wait ending and a keep-awake transition all move the surface without
         // touching a setting, so the recorder is the signal for all three.
         AppChangeLog.Recorded               += () => _mqtt?.PublishSurfaceNow();
+        ScreenCameraService.Changed         += () => _mqtt?.PublishSurfaceNow();
+        AppStatus.Changed                   += () => _mqtt?.PublishSurfaceNow();
         // A lid notification the feature ignored moves neither a setting nor the recorder above, and
         // an ignored event is exactly the one a receiver correlating a false close needs to see.
         LidEventLog.Recorded                += () => _mqtt?.PublishSurfaceNow();
@@ -1540,8 +1545,13 @@ public partial class App : Application
     /// it on the tray line and in the tooltip. Only "nothing found" carries none.</summary>
     private void OnUpdateTick(UnattendedTick tick)
     {
-        if (tick.Release?.VersionText is not { Length: > 0 } version || version == _updateAvailableVersion)
+        if (tick.Release?.VersionText is not { Length: > 0 } version)
             return;
+        if (tick.Outcome is UnattendedOutcome.Refused or UnattendedOutcome.DownloadRefused)
+            AppStatus.Set($"Update {version} was refused");
+        else if (version != _updateAvailableVersion)
+            AppStatus.Set($"Update {version} found");
+        if (version == _updateAvailableVersion) return;
 
         _updateAvailableVersion = version;
         // Pass the cached capacities: nulls here would drop the "remaining" line and latch the
@@ -1750,6 +1760,7 @@ public partial class App : Application
         NetworkLocationService.Stop();
         _shutdownCancelledProbe?.Dispose();
         LidDelayService.Stop();   // hands the Windows lid-close action back before we go
+        ScreenCameraService.Stop();   // turns the screen on before the process goes
         ScriptLidTrigger.Stop();
         _mqtt?.Dispose();         // publishes offline, and leaves the document standing
         _currentBatteryIcon?.Dispose();

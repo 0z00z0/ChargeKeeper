@@ -306,15 +306,23 @@ internal static class NativeMethods
     /// lifetimes (Lid delay, and scripts bound to the lid) register independently rather than sharing
     /// one subscription.</para>
     /// </summary>
-    internal static IntPtr RegisterLidNotification(Action<byte> onLidState)
+    internal static IntPtr RegisterLidNotification(Action<byte> onLidState) =>
+        RegisterPowerSetting(GUID_LIDSWITCH_STATE_CHANGE, onLidState);   // 0 = closed, 1 = open
+
+    /// <summary>Subscribes to the console display state: 0 off, 1 on, 2 dimmed. The current state is
+    /// delivered at once.</summary>
+    internal static IntPtr RegisterDisplayNotification(Action<byte> onState) =>
+        RegisterPowerSetting(GUID_CONSOLE_DISPLAY_STATE, onState);
+
+    private static IntPtr RegisterPowerSetting(Guid wanted, Action<byte> onData)
     {
         DeviceNotifyCallback callback = (_, type, setting) =>
         {
             if (type == PBT_POWERSETTINGCHANGE && setting != IntPtr.Zero)
             {
                 var s = Marshal.PtrToStructure<POWERBROADCAST_SETTING>(setting);
-                if (s.PowerSetting == GUID_LIDSWITCH_STATE_CHANGE && s.DataLength >= 1)
-                    onLidState(s.Data);   // 0 = closed, 1 = open
+                if (s.PowerSetting == wanted && s.DataLength >= 1)
+                    onData(s.Data);
             }
             return 0;   // ERROR_SUCCESS
         };
@@ -326,20 +334,23 @@ internal static class NativeMethods
                 Callback = Marshal.GetFunctionPointerForDelegate(callback),
                 Context  = IntPtr.Zero,
             };
-            var guid = GUID_LIDSWITCH_STATE_CHANGE;
+            var guid = wanted;
             if (PowerSettingRegisterNotification(ref guid, DEVICE_NOTIFY_CALLBACK, ref recipient, out var handle) == 0)
             {
                 _lidCallbacks[handle] = callback;   // rooted before the OS can deliver on it
                 return handle;
             }
         }
-        catch { /* absent on older builds — the caller degrades to "no lid events" */ }
+        catch { /* absent on older builds — the caller degrades to "no events" */ }
 
         return IntPtr.Zero;
     }
 
     /// <summary>Ends a <see cref="RegisterLidNotification"/> subscription. Safe on IntPtr.Zero.</summary>
-    internal static void UnregisterLidNotification(IntPtr registration)
+    internal static void UnregisterLidNotification(IntPtr registration) => UnregisterPowerNotification(registration);
+
+    /// <summary>Ends any power-setting subscription. Safe on IntPtr.Zero.</summary>
+    internal static void UnregisterPowerNotification(IntPtr registration)
     {
         if (registration == IntPtr.Zero) return;
         try { PowerSettingUnregisterNotification(registration); }
@@ -347,12 +358,72 @@ internal static class NativeMethods
         _lidCallbacks.TryRemove(registration, out _);
     }
 
-    /// <summary>Puts the machine into standby. An explicit suspend request, not a policy action, so it
-    /// still works while the lid-close action is parked on "do nothing".</summary>
+    /// <summary>Puts the machine into standby, or into hibernation where it has neither Modern Standby
+    /// nor S3. An explicit suspend request, not a policy action, so it still works while the lid-close
+    /// action is parked on "do nothing".</summary>
     internal static bool Suspend()
     {
-        try { return SetSuspendState(hibernate: false, forceCritical: false, disableWakeEvent: false); }
+        bool hibernate = StandbyFlags() is (false, false);
+        try { return SetSuspendState(hibernate, forceCritical: false, disableWakeEvent: false); }
         catch { return false; }
+    }
+
+    // ── Screen power ────────────────────────────────────────────────────────────────────────────
+
+    private static readonly Guid GUID_CONSOLE_DISPLAY_STATE = new("6fe69556-704a-47a0-8f24-c28d936fda47");
+
+    private const uint WM_SYSCOMMAND   = 0x0112;
+    private const nint SC_MONITORPOWER = 0xF170;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool PostMessage(IntPtr window, uint message, nint wParam, nint lParam);
+
+    /// <summary>Asks for the monitor to be powered off or on, through one named window. A broadcast
+    /// handle is refused.</summary>
+    internal static bool PostMonitorPower(IntPtr window, bool on) =>
+        window != IntPtr.Zero && window != (IntPtr)0xFFFF
+        && PostMessage(window, WM_SYSCOMMAND, SC_MONITORPOWER, on ? -1 : 2);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mouse;
+    }
+
+    // The mouse member is the largest of the union, so it alone gives the structure its size.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx, dy;
+        public uint mouseData, dwFlags, time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, INPUT[] inputs, int size);
+
+    /// <summary>Moves the pointer two pixels and back.</summary>
+    internal static void NudgeMouse()
+    {
+        const uint MOUSEEVENTF_MOVE = 0x0001;
+        static INPUT Move(int dx) => new() { mouse = new MOUSEINPUT { dx = dx, dwFlags = MOUSEEVENTF_MOVE } };
+        SendInput(2, [Move(2), Move(-2)], Marshal.SizeOf<INPUT>());
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int SetDisplayConfig(uint paths, IntPtr pathArray, uint modes, IntPtr modeArray, uint flags);
+
+    /// <summary>Applies the display database's current topology. Returns the Win32 error, 0 for success.</summary>
+    internal static int ReapplyDisplayTopology() =>
+        SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, 0x80 /* apply */ | 0x0F /* database, current */);
+
+    /// <summary>The tick of the last keyboard, mouse or touch input, or null when it cannot be read.</summary>
+    internal static uint? LastInputTick()
+    {
+        var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        return GetLastInputInfo(ref info) ? info.dwTime : null;
     }
 
     [DllImport("user32.dll", SetLastError = true)]

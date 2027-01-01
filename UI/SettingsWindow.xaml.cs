@@ -3,6 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.Graphics;
 using Windows.System;
 using ChargeKeeper.Helpers;
@@ -107,6 +108,7 @@ internal sealed partial class SettingsWindow : Window
         // change leaves a network on screen that the service moved off long ago.
         NetworkLocationService.LocationChanged += OnNetworkLocationChanged;
         ChargeControlService.StateChanged      += OnChargeControlStateChanged;
+        ScreenCameraService.Changed            += OnScreenCameraChanged;
     }
 
     // A preset applied from anywhere else — a network profile, the tray, Home Assistant — moves the
@@ -167,6 +169,7 @@ internal sealed partial class SettingsWindow : Window
         LoadKeepAwake();
         LoadScripts();
         LoadScreen();
+        LoadCamera();
         LoadAppearance();
         LoadAppDiagnostics();
         // Keeps whatever is being typed in the broker block: a re-activation is not a reason to
@@ -353,6 +356,7 @@ internal sealed partial class SettingsWindow : Window
         LidDelayService.StateChanged            -= OnLidDelayStateChanged;
         NetworkLocationService.LocationChanged  -= OnNetworkLocationChanged;
         ChargeControlService.StateChanged       -= OnChargeControlStateChanged;
+        ScreenCameraService.Changed             -= OnScreenCameraChanged;
         _keepAwakeTicker.Stop();
 
         // An in-flight probe outlives the window by up to its budget; cancelling makes the
@@ -430,7 +434,7 @@ internal sealed partial class SettingsWindow : Window
 
         // Read afresh: the level moves outside this application, so a page opened later would
         // otherwise show whatever was on the display when the window was built.
-        if (tag == "Screen") LoadScreen();
+        if (tag == "Screen") { LoadScreen(); LoadCamera(); }
 
         // The graph only paints while its page is on screen. Its own Visibility follows the page
         // because that is what stops its repaint: a collapsed parent panel does not reach it.
@@ -739,6 +743,111 @@ internal sealed partial class SettingsWindow : Window
         ScreenRestoreBtn.IsEnabled = ScreenBrightnessService.Holding;
         _mqtt?.Republish();
     }
+
+    // ── Camera ──────────────────────────────────────────────────────────────────────────────────
+
+    private static readonly (int Seconds, string Label)[] CameraDelays =
+    [
+        (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes"), (300, "5 minutes"),
+        (600, "10 minutes"), (900, "15 minutes"), (1800, "30 minutes"),
+    ];
+
+    private void OnScreenCameraChanged() => RunOnUi(LoadCamera);
+
+    private void LoadCamera() => WithUpdatingSuppressed(() =>
+    {
+        bool camera = ScreenCameraService.HasCamera;
+        var settings = SettingsService.Current;
+
+        if (CameraDelayCombo.Items.Count == 0)
+        {
+            foreach (var (_, label) in CameraDelays) CameraDelayCombo.Items.Add(label);
+            foreach (var name in Enum.GetNames<ScreenCameraSensitivity>()) CameraSensitivityCombo.Items.Add(name);
+        }
+        CameraDelayCombo.SelectedIndex = Math.Max(0,
+            Array.FindIndex(CameraDelays, d => d.Seconds == settings.ScreenCameraDelaySeconds));
+        CameraSensitivityCombo.SelectedIndex = (int)settings.ScreenCameraSensitivity;
+
+        CameraCard.IsEnabled  = camera;
+        CameraCard.Description = camera ? "Screen off when nobody is there, on at movement."
+                                        : "No camera found on this computer.";
+        CameraToggle.IsOn = camera && settings.ScreenCameraEnabled;
+        CameraDelayCard.Visibility = CameraSensitivityCard.Visibility = camera ? Visibility.Visible : Visibility.Collapsed;
+
+        var status = ScreenCameraService.Status;
+        bool caption = camera && status is not (CameraControlStatus.Off or CameraControlStatus.On);
+        CameraCaptionText.Text       = caption ? ScreenCameraService.Describe(status) : string.Empty;
+        CameraCaptionText.Visibility = caption ? Visibility.Visible : Visibility.Collapsed;
+        CameraSettingsButton.Visibility = status == CameraControlStatus.AccessOff ? Visibility.Visible : Visibility.Collapsed;
+
+        var standby = ScreenCameraService.Standby;
+        var state = standby.State;
+        ScreenOffToggle.IsOn      = ModernStandbySwitch.ShowsOn(state, standby.IsChosen);
+        ScreenOffToggle.IsEnabled = ModernStandbySwitch.CanChange(state);
+        ScreenOffRestartButton.Visibility =
+            ModernStandbySwitch.IsPending(state) ? Visibility.Visible : Visibility.Collapsed;
+    });
+
+    private void OnCameraToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        bool on = CameraToggle.IsOn;
+        if (on && ScreenCameraService.NeedsBatteryConsent)
+        {
+            WithUpdatingSuppressed(() => CameraToggle.IsOn = false);
+            FlyoutBase.ShowAttachedFlyout(CameraToggle);
+            return;
+        }
+        SwitchCameraControl(on, acceptBattery: false);
+    }
+
+    private void OnSettingsCameraAccept(object sender, RoutedEventArgs e)
+    {
+        CameraToggleFlyout.Hide();
+        SwitchCameraControl(true, acceptBattery: true);
+    }
+
+    private void OnSettingsCameraCancel(object sender, RoutedEventArgs e) => CameraToggleFlyout.Hide();
+
+    private void SwitchCameraControl(bool on, bool acceptBattery)
+    {
+        ScreenCameraService.SetEnabled(on, acceptBattery, ActionCause.SettingsPage("Screen"));
+        LoadCamera();
+        _mqtt?.Republish();
+    }
+
+    private void OnCameraDelayChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || CameraDelayCombo.SelectedIndex < 0) return;
+        int seconds = CameraDelays[CameraDelayCombo.SelectedIndex].Seconds;
+        SettingsService.Update(s => s.ScreenCameraDelaySeconds = seconds);
+    }
+
+    private void OnCameraSensitivityChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || CameraSensitivityCombo.SelectedIndex < 0) return;
+        var chosen = (ScreenCameraSensitivity)CameraSensitivityCombo.SelectedIndex;
+        SettingsService.Update(s => s.ScreenCameraSensitivity = chosen);
+    }
+
+    private void OnOpenCameraSettings(object sender, RoutedEventArgs e) =>
+        _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-webcam"));
+
+    private void OnScreenOffToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        ScreenCameraService.SetRunWithScreenOff(ScreenOffToggle.IsOn, ActionCause.SettingsPage("Screen"));
+        LoadCamera();
+        _mqtt?.Republish();
+    }
+
+    private void OnSettingsRestartConfirmed(object sender, RoutedEventArgs e)
+    {
+        ScreenOffRestartButton.Flyout.Hide();
+        ScreenCameraService.Restart(ActionCause.SettingsPage("Screen"));
+    }
+
+    private void OnSettingsRestartCancelled(object sender, RoutedEventArgs e) => ScreenOffRestartButton.Flyout.Hide();
 
     private void OnScreenRestore(object sender, RoutedEventArgs e)
     {

@@ -107,6 +107,10 @@ internal sealed class FakeSettingsActions : ISettingsActions
     public void SetScreenBrightness(int percent, string entityId) =>
         Record($"ScreenBrightness={percent}", entityId);
     public void RestoreScreenBrightness(string entityId) => Record("RestoreScreenBrightness", entityId);
+    public string? ScreenPowerRefusal(bool on) => null;
+    public string? ScreenCameraRefusal(bool on) => null;
+    public void SetScreenPower(bool on, string entityId) => Record($"ScreenPower={on}", entityId);
+    public void SetScreenCamera(bool on, string entityId) => Record($"ScreenCamera={on}", entityId);
     public void SetLowBatteryWarning(bool on) => Calls.Add($"LowBatteryWarning={on}");
     public void SetLowBatteryLevel(int percent) => Calls.Add($"LowBatteryLevel={percent}");
     public void SetHighBatteryWarning(bool on) => Calls.Add($"HighBatteryWarning={on}");
@@ -143,6 +147,7 @@ internal static class MqttTestBed
         bool lidDischarge = false, int lidDischargePercent = 50, bool lidDelayLock = true,
         bool lidDelayOffAfterSleep = false,
         bool smartStandby = false, int? screenBrightness = 70,
+        bool screenOn = true, bool screenCamera = false, bool? screenPresence = null, string? appStatus = null,
         bool lowBatteryWarning = true, int lowBatteryLevel = 20,
         bool highBatteryWarning = false, int highBatteryLevel = 90, bool drainWarning = true,
         int drainRate = 3, bool networkProfiles = true, string? unknownNetworkPreset = null,
@@ -157,7 +162,7 @@ internal static class MqttTestBed
         new(travelOverride, keepAwake, keepAwakeFor, keepAwakeExpires, keepAwakeDisplayOn,
             lidDelay, lidDelayTime, lidDelayMinutes, lidDischarge, lidDischargePercent,
             lidDelayLock, lidDelayOffAfterSleep,
-            smartStandby, screenBrightness,
+            smartStandby, screenBrightness, screenOn, screenCamera, screenPresence, appStatus,
             lowBatteryWarning, lowBatteryLevel,
             highBatteryWarning, highBatteryLevel, drainWarning, drainRate, networkProfiles,
             unknownNetworkPreset ?? PresetEditValidator.UnknownNetworkSentinel,

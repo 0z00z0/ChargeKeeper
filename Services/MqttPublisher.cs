@@ -252,9 +252,13 @@ internal sealed class MqttPublisher : IDisposable
 
     private void OnSettingsChanged() => ApplyConnection();
 
-    private void OnCommandRefused(MqttCommandRefusal refusal) =>
+    private void OnCommandRefused(MqttCommandRefusal refusal)
+    {
         AppLog.Info($"MQTT: {Entities.NameOf(refusal.EntityId)} refused ({refusal.Outcome})"
                   + (refusal.Detail is { Length: > 0 } detail ? $": {detail}" : "."));
+        AppStatus.Set($"{Entities.NameOf(refusal.EntityId)} command refused"
+                    + (refusal.Detail is { Length: > 0 } why ? $": {why}" : ""));
+    }
 
     /// <summary>
     /// One value, read at most once per window however many entities ask for it.

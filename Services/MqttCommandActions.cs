@@ -53,6 +53,12 @@ internal interface ISettingsActions
     /// <summary>Puts back the brightness remembered before the first change.</summary>
     void RestoreScreenBrightness(string entityId);
 
+    /// <summary>Why the screen or camera control cannot be switched to this, or null.</summary>
+    string? ScreenPowerRefusal(bool on);
+    string? ScreenCameraRefusal(bool on);
+    void SetScreenPower(bool on, string entityId);
+    void SetScreenCamera(bool on, string entityId);
+
     void SetLowBatteryWarning(bool on);
     void SetLowBatteryLevel(int percent);
     void SetHighBatteryWarning(bool on);
@@ -218,6 +224,21 @@ internal sealed class SettingsActions : ISettingsActions
     public void RestoreScreenBrightness(string entityId)
     {
         ScreenBrightnessService.Restore(ActionCause.HomeAssistant(entityId));
+        Raise();
+    }
+
+    public string? ScreenPowerRefusal(bool on) => ScreenCameraService.ScreenRefusal(on);
+    public string? ScreenCameraRefusal(bool on) => ScreenCameraService.CameraRefusal(on);
+
+    public void SetScreenPower(bool on, string entityId)
+    {
+        ScreenCameraService.SetScreen(on, ActionCause.HomeAssistant(entityId));
+        Raise();
+    }
+
+    public void SetScreenCamera(bool on, string entityId)
+    {
+        ScreenCameraService.SetEnabled(on, acceptBattery: false, ActionCause.HomeAssistant(entityId));
         Raise();
     }
 

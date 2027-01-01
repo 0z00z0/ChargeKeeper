@@ -398,6 +398,28 @@ begin
                      False);
 end;
 
+// Run with screen off leaves a record of what it displaced; these commands put that back.
+function RestoreStandbyCommands(): String;
+var
+  Earlier: Cardinal;
+  Current: Cardinal;
+begin
+  Result := '';
+  if not RegKeyExists(HKLM64, 'SOFTWARE\ChargeKeeper') then exit;
+
+  // Only an override still in force is put back.
+  if RegQueryDWordValue(HKLM64, 'SYSTEM\CurrentControlSet\Control\Power', 'PlatformAoAcOverride', Current)
+     and (Current = 0) then
+  begin
+    if RegQueryDWordValue(HKLM64, 'SOFTWARE\ChargeKeeper', 'StandbyEarlier', Earlier) and (Earlier <> 0) then
+      Result := ' & reg add HKLM\SYSTEM\CurrentControlSet\Control\Power /v PlatformAoAcOverride'
+                + ' /t REG_DWORD /d ' + IntToStr(Earlier) + ' /f /reg:64'
+    else
+      Result := ' & reg delete HKLM\SYSTEM\CurrentControlSet\Control\Power /v PlatformAoAcOverride /f /reg:64';
+  end;
+  Result := Result + ' & reg delete HKLM\SOFTWARE\ChargeKeeper /f /reg:64';
+end;
+
 procedure StopAppAndRemoveStartupTask();
 var
   ResultCode: Integer;
@@ -409,7 +431,8 @@ begin
   ShellExec('runas', ExpandConstant('{cmd}'),
             '/C schtasks /Delete /TN "' + WatchdogTaskName + '" /F'
             + ' & taskkill /IM "{#AppExe}" /F'
-            + ' & schtasks /Delete /TN "' + TaskName + '" /F',
+            + ' & schtasks /Delete /TN "' + TaskName + '" /F'
+            + RestoreStandbyCommands(),
             '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
@@ -520,7 +543,8 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     // Elevate once only if there's something elevated to do (app running or a HIGHEST task).
-    if AppIsRunning() or ScheduledTaskExists() or WatchdogTaskExists() then
+    if AppIsRunning() or ScheduledTaskExists() or WatchdogTaskExists()
+       or (RestoreStandbyCommands() <> '') then
       StopAppAndRemoveStartupTask();
 
     RemoveAutoUpdateTask();   // non-elevated, no prompt

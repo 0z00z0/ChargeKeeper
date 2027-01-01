@@ -34,6 +34,9 @@ internal static class ToastService
     // scaffold lives here once. The cause is the reading that raised it, so the log says why.
     private static void TryShow(NotificationKind kind, int? atPercent, ActionCause cause, string title, string body)
     {
+        // The status entity carries every title, shown or not.
+        AppStatus.Set(title);
+
         var (switchedOn, sound) =
             SettingsService.Read(s => (NotificationSwitches.IsOn(s, kind), s.NotificationSound));
 
