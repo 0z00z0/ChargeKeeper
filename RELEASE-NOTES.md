@@ -9,6 +9,12 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.21.0
+
+- Camera screen control is now Camera wake, with its own dashboard row and Camera page, a sensitivity
+  in percent that has to be set again, and a screen that goes off and comes back more reliably (#268).
+- Home Assistant can see whether the computer is ready to be woken over the network (#239).
+
 ## 2.20.1
 
 - ChargeKeeper no longer stops responding, and Exit closes it again (#267).
