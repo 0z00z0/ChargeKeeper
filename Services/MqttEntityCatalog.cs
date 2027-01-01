@@ -519,7 +519,7 @@ internal static class MqttEntityCatalog
             },
             new MqttSwitch
             {
-                EntityId = ScreenCameraControl, Name = "Screen camera control", Group = MqttPublishGroups.Screen,
+                EntityId = ScreenCameraControl, Name = "Screen camera wake", Group = MqttPublishGroups.Screen,
                 Description = "The camera turns the screen on at movement and off when nobody is there; no image is stored or sent.",
                 Icon = "mdi:camera", Debounce = MqttConnection.ReflectDebounce,
                 Include = () => s.Capabilities().Camera,
@@ -531,7 +531,7 @@ internal static class MqttEntityCatalog
             new MqttBinarySensor
             {
                 EntityId = ScreenPresence, Name = "Screen presence", Group = MqttPublishGroups.Screen,
-                Description = "On from movement or input until the delay ends, with no value while camera control is off or paused.",
+                Description = "On from movement or input until the delay ends, with no value while Camera wake is off or paused.",
                 DeviceClass = "occupancy",
                 Include = () => s.Capabilities().Camera,
                 Read = () => surface()?.ScreenPresence,

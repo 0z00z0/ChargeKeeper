@@ -3,9 +3,6 @@ namespace ChargeKeeper.Services;
 /// <summary>Why camera control leaves the screen on.</summary>
 internal enum CameraPause { None, RestartPending, LidShut, KeepAwake, Battery }
 
-/// <summary>How far and how small a change has to be to count.</summary>
-internal enum ScreenCameraSensitivity { Low, Medium, High, Highest }
-
 internal readonly record struct ScreenCameraInputs(bool Enabled, CameraPause Pause, bool ScreenOffByUs, TimeSpan Delay);
 
 internal readonly record struct ScreenCameraStep(bool CameraWanted, bool TurnOff, bool TurnOn);
@@ -19,27 +16,29 @@ internal sealed class ScreenCameraPolicy
     public static readonly TimeSpan HitWindow       = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan FrameTimeout    = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan Retry           = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan OpenLimit       = TimeSpan.FromSeconds(20);
+    // The screen goes off only after an open camera has watched this long.
+    public static readonly TimeSpan Watching        = TimeSpan.FromSeconds(8);
+
+    /// <summary>The share of changed pixels that counts as movement, in percent.</summary>
+    public const double MinSensitivity = 0.5, MaxSensitivity = 30, DefaultSensitivity = 10;
 
     private DateTime _lastActivity;
-    private DateTime? _openedAt, _offAt, _lastFrame, _lastHit, _retryAt;
+    private DateTime? _openingAt, _openedAt, _offAt, _lastFrame, _lastHit, _retryAt;
 
     public ScreenCameraPolicy(DateTime now) => _lastActivity = now;
 
     public bool Failed => _retryAt is not null;
 
-    /// <summary>The share of changed pixels that counts as movement, in percent.</summary>
-    public static double Threshold(ScreenCameraSensitivity s) => s switch
-    {
-        ScreenCameraSensitivity.Low     => 4,
-        ScreenCameraSensitivity.Medium  => 2,
-        ScreenCameraSensitivity.Highest => 0.6,
-        _ => 1,
-    };
-
     public void Activity(DateTime now) => _lastActivity = now;
+
+    public void CameraOpening(DateTime now) => _openingAt = now;
+
+    public bool OpenOverdue(DateTime now) => _openingAt is { } at && now - at > OpenLimit;
 
     public void CameraOpened(DateTime now)
     {
+        _openingAt = null;
         _openedAt = now;
         _lastFrame = now;
         _lastHit = null;
@@ -50,6 +49,7 @@ internal sealed class ScreenCameraPolicy
     public void CameraFailed(DateTime now)
     {
         CameraClosed();
+        _openingAt = null;
         _retryAt = now + Retry;
     }
 
@@ -98,7 +98,7 @@ internal sealed class ScreenCameraPolicy
 
         var idle = now - _lastActivity;
         bool wanted = idle >= i.Delay - Lead;
-        bool off = idle >= i.Delay && _openedAt is { } o && now - o >= IgnoreAfterOpen;
+        bool off = idle >= i.Delay && _openedAt is { } o && now - o >= Watching;
         return new(wanted, off, false);
     }
 

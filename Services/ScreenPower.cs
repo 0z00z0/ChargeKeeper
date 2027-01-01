@@ -10,6 +10,8 @@ internal static class ScreenPower
     private static IntPtr _window;
     private static IntPtr _registration;
     private static System.Threading.Timer? _retry;
+    private static readonly Lock _retryGate = new();
+    private static int _turn;
 
     /// <summary>Raised off the UI thread when Windows reports a new display state.</summary>
     public static event Action? Changed;
@@ -29,10 +31,19 @@ internal static class ScreenPower
 
     public static void Stop()
     {
-        _retry?.Dispose();
-        _retry = null;
+        CancelRetry();
         NativeMethods.UnregisterPowerNotification(_registration);
         _registration = IntPtr.Zero;
+    }
+
+    private static void CancelRetry()
+    {
+        lock (_retryGate)
+        {
+            _turn++;
+            _retry?.Dispose();
+            _retry = null;
+        }
     }
 
     /// <summary>Refused while Modern Standby is active: the screen going off starts it.</summary>
@@ -44,6 +55,8 @@ internal static class ScreenPower
             return false;
         }
 
+        // A pending retry would turn the screen back on.
+        CancelRetry();
         bool posted = NativeMethods.PostMonitorPower(_window, on: false);
         PowerLog.Event(posted ? "The screen was turned off" : "Windows refused to turn the screen off", cause);
         return posted;
@@ -58,11 +71,29 @@ internal static class ScreenPower
         NativeMethods.NudgeMouse();
         PowerLog.Event("The screen was turned on", cause);
 
-        _retry?.Dispose();
-        _retry = new System.Threading.Timer(_ =>
+        lock (_retryGate)
         {
-            if (IsOn) return;
-            PowerLog.Say($"The screen stayed off, so the display topology was applied again ({NativeMethods.ReapplyDisplayTopology()}).");
-        }, null, TimeSpan.FromSeconds(2), System.Threading.Timeout.InfiniteTimeSpan);
+            _retry?.Dispose();
+            int turn = ++_turn;
+            bool retried = false;
+            _retry = new System.Threading.Timer(_ =>
+            {
+                lock (_retryGate)
+                {
+                    if (turn != _turn) return;
+                    if (retried)
+                    {
+                        PowerLog.Say($"The screen is {(IsOn ? "on" : "still off")} after the retry.");
+                        return;
+                    }
+                    if (IsOn) return;
+                    retried = true;
+                    NativeMethods.PostMonitorPower(_window, on: true);
+                    NativeMethods.NudgeMouse();
+                    PowerLog.Say($"The screen stayed off, so it was told again and the display topology applied again ({NativeMethods.ReapplyDisplayTopology()}).");
+                    _retry?.Change(TimeSpan.FromSeconds(2), System.Threading.Timeout.InfiniteTimeSpan);
+                }
+            }, null, TimeSpan.FromSeconds(2), System.Threading.Timeout.InfiniteTimeSpan);
+        }
     }
 }

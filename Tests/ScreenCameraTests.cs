@@ -26,6 +26,27 @@ public class ScreenCameraTests
     }
 
     [Fact]
+    public void ACameraThatNeverOpensIsGivenUp_AndTheScreenComesOn()
+    {
+        var policy = new ScreenCameraPolicy(Start);
+        policy.CameraOpening(Start);
+        Assert.False(policy.OpenOverdue(At(19)));
+        Assert.True(policy.OpenOverdue(At(21)));
+        policy.CameraFailed(At(21));
+        Assert.True(policy.Tick(At(21), Inputs(off: true)).TurnOn);
+    }
+
+    [Fact]
+    public void ALateCameraWatchesBeforeTheScreenGoesOff()
+    {
+        var policy = new ScreenCameraPolicy(Start);
+        policy.CameraOpened(At(58));
+        policy.Frame(At(65));
+        Assert.False(policy.Tick(At(65), Inputs()).TurnOff);
+        Assert.True(policy.Tick(At(66), Inputs()).TurnOff);
+    }
+
+    [Fact]
     public void MovementNeedsTwoHits()
     {
         var policy = new ScreenCameraPolicy(Start);
@@ -79,21 +100,6 @@ public class ScreenCameraTests
 
         standby.Set(false);
         Assert.Equal(earlier, store.Override);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CameraControlLeavesTheSwitchAsItFoundIt(bool chosenBefore)
-    {
-        var store = new Store();
-        var standby = Switch(store);
-        if (chosenBefore) standby.Set(true);
-
-        standby.FollowCamera(true);
-        standby.FollowCamera(false);
-
-        Assert.Equal(chosenBefore, standby.IsChosen);
     }
 
     [Fact]

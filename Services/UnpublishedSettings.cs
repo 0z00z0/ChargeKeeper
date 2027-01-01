@@ -80,7 +80,7 @@ internal static class UnpublishedSettings
 
         // How the camera behaves; whether it is on is published.
         nameof(AppSettings.ScreenCameraDelaySeconds),
-        nameof(AppSettings.ScreenCameraSensitivity),
+        nameof(AppSettings.ScreenCameraSensitivityPercent),
         nameof(AppSettings.ScreenCameraBatteryAccepted),
 
         // The named scripts. They run on this machine's own state changes and are deliberately

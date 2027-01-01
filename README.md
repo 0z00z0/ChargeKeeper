@@ -61,14 +61,13 @@ says the same in words, and `%AppData%\ChargeKeeper\Logs\app.log` carries the re
   Windows battery sleep timeout to Never, because on battery Windows would otherwise sleep the
   computer five minutes after that timeout however long the wait; the previous value is put back
   when the wait ends, or at the next start if the app was killed first.
-- **Camera screen control** — turns the screen off after a chosen time without movement or input,
-  and on again at movement in front of the camera (infrared where there is one). The picture is
-  compared in memory; **no image is stored or sent**. Switched from the dashboard's camera button,
-  Settings → Screen, or MQTT.
-- **Run with screen off** — keeps programs running with the screen off by switching Modern Standby
-  off (`PlatformAoAcOverride`). It needs a restart, and closing the lid or pressing the power button
-  then sleeps or hibernates as the computer's other sleep states allow. Camera screen control
-  switches it on; uninstalling puts the earlier value back.
+- **Camera wake** — turns the screen off after a chosen time without movement or input, and on again
+  at movement in front of the camera (infrared where there is one). The picture is compared in
+  memory; **no image is stored or sent**. Switched from the dashboard, Settings → Camera, or MQTT.
+- **When the screen goes off** — Sleep, or Keep running, which switches Modern Standby off
+  (`PlatformAoAcOverride`). It needs a restart, and closing the lid or pressing the power button
+  then sleeps or hibernates as the computer's other sleep states allow. Camera wake chooses Keep
+  running; uninstalling puts the earlier value back.
 - **Configurable startup delay** — wait N seconds before the app initialises at sign-in (Settings
   window → General).
 - **Three tray icon styles** — the arc gauge, the reading as a number, or a battery whose interior
@@ -300,7 +299,7 @@ connects to your broker and announces a single **ChargeKeeper** device with sixt
 level and state, charge power, on-AC, battery health and the raw capacities, the system temperature
 and its recommended maximum where a reading is available, the Smart Charge limit
 and preset, Keep Awake, lid handling with both of its sleep conditions, the screen brightness, the
-screen itself and camera screen control, the latest status line, the warning thresholds, the
+screen itself and Camera wake, the latest status line, the warning thresholds, the
 detected network, and the app's own diagnostics — including what it last did, what the lid switch
 last reported and when, and what its lid-close wait and keep-awake hold are doing now. An availability topic, with a Last-Will, marks the
 device offline if the app stops.

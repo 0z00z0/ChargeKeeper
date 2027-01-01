@@ -5,8 +5,8 @@ namespace ChargeKeeper.Services;
 /// <summary>What the Run with screen off row reports.</summary>
 internal enum RunScreenOffState { On, OnWithoutS3, Off, PendingOn, PendingOff, NotAccepted, NoModernStandby, Unreadable }
 
-/// <summary>What the override displaced, when it changed, and the position camera control found.</summary>
-internal sealed record StandbyOverrideRecord(int? Earlier, DateTime WrittenUtc, bool? SwitchBeforeCamera);
+/// <summary>What the override displaced and when it changed.</summary>
+internal sealed record StandbyOverrideRecord(int? Earlier, DateTime WrittenUtc);
 
 internal interface IStandbyOverrideStore
 {
@@ -51,7 +51,7 @@ internal sealed class ModernStandbySwitch(
         {
             if (IsChosen) return;
             // The record first: a write with nothing recorded could not be undone.
-            store.Record = new StandbyOverrideRecord(store.Override, utcNow(), record?.SwitchBeforeCamera);
+            store.Record = new StandbyOverrideRecord(store.Override, utcNow());
             store.Override = 0;
             return;
         }
@@ -59,25 +59,8 @@ internal sealed class ModernStandbySwitch(
         if (!IsChosen) return;
         // An earlier 0 would leave the switch on, so it is deleted like a missing value.
         int? earlier = record?.Earlier is 0 ? null : record?.Earlier;
-        store.Record = new StandbyOverrideRecord(null, utcNow(), null);
+        store.Record = new StandbyOverrideRecord(null, utcNow());
         store.Override = earlier;
-    }
-
-    /// <summary>Camera control switches this on with itself, and puts the earlier position back.</summary>
-    public void FollowCamera(bool cameraOn)
-    {
-        if (cameraOn)
-        {
-            bool before = IsChosen;
-            Set(true);
-            var r = store.Record ?? new StandbyOverrideRecord(null, DateTime.MinValue, null);
-            store.Record = r with { SwitchBeforeCamera = r.SwitchBeforeCamera ?? before };
-            return;
-        }
-
-        if (store.Record?.SwitchBeforeCamera is not { } was) return;
-        store.Record = store.Record with { SwitchBeforeCamera = null };
-        if (!was) Set(false);
     }
 
     /// <summary>The row's detail line.</summary>
@@ -92,6 +75,12 @@ internal sealed class ModernStandbySwitch(
         RunScreenOffState.NoModernStandby => "On — this computer has no Modern Standby",
         _ => "Sleep type could not be read",
     };
+
+    public const string SleepText = "Modern Standby. Most programs pause.";
+
+    public static string KeepRunningText(bool supportsS3) =>
+        supportsS3 ? "Programs keep working. Sleep becomes classic sleep."
+                   : "Programs keep working. Sleep becomes hibernation.";
 
     public static bool IsPending(RunScreenOffState state) =>
         state is RunScreenOffState.PendingOn or RunScreenOffState.PendingOff;
@@ -117,7 +106,6 @@ internal sealed class RegistryStandbyOverrideStore : IStandbyOverrideStore
     private const string RecordKey    = @"SOFTWARE\ChargeKeeper";
     private const string Earlier      = "StandbyEarlier";
     private const string WrittenUtc   = "StandbyWrittenUtc";
-    private const string CameraSwitch = "StandbySwitchBeforeCamera";
 
     private static RegistryKey Machine() => RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 
@@ -148,8 +136,7 @@ internal sealed class RegistryStandbyOverrideStore : IStandbyOverrideStore
             if (key?.GetValue(WrittenUtc) is not long ticks) return null;
             return new StandbyOverrideRecord(
                 key.GetValue(Earlier) as int?,
-                new DateTime(ticks, DateTimeKind.Utc),
-                key.GetValue(CameraSwitch) is int c ? c != 0 : null);
+                new DateTime(ticks, DateTimeKind.Utc));
         }
         set
         {
@@ -159,8 +146,6 @@ internal sealed class RegistryStandbyOverrideStore : IStandbyOverrideStore
             key.SetValue(WrittenUtc, value.WrittenUtc.Ticks, RegistryValueKind.QWord);
             if (value.Earlier is { } e) key.SetValue(Earlier, e, RegistryValueKind.DWord);
             else key.DeleteValue(Earlier, throwOnMissingValue: false);
-            if (value.SwitchBeforeCamera is { } s) key.SetValue(CameraSwitch, s ? 1 : 0, RegistryValueKind.DWord);
-            else key.DeleteValue(CameraSwitch, throwOnMissingValue: false);
         }
     }
 }

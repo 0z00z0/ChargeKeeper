@@ -65,6 +65,9 @@
             <NavigationViewItem Content="Screen"            Tag="Screen">
                 <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/nav/screen.svg" Width="{StaticResource NavIconSize}" Height="{StaticResource NavIconSize}"/></NavigationViewItem.Icon>
             </NavigationViewItem>
+            <NavigationViewItem Content="Camera"           Tag="Camera">
+                <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/nav/camera.svg" Width="{StaticResource NavIconSize}" Height="{StaticResource NavIconSize}"/></NavigationViewItem.Icon>
+            </NavigationViewItem>
             <NavigationViewItem Content="Notifications"    Tag="Notifications">
                 <NavigationViewItem.Icon><ImageIcon Source="ms-appx:///Assets/nav/notifications.svg" Width="{StaticResource NavIconSize}" Height="{StaticResource NavIconSize}"/></NavigationViewItem.Icon>
             </NavigationViewItem>
@@ -256,6 +259,13 @@
                         </StackPanel>
                     </controls:SettingsCard>
 
+                    <controls:SettingsCard x:Name="SmartStandbyCard"
+                                            Header="Smart Standby"
+                                            Description="Hibernates the computer once the learned active hours are over."
+                                            Visibility="Collapsed">
+                        <ToggleSwitch x:Name="SmartStandbyToggle" OnContent="On" OffContent="Off" Toggled="OnSmartStandbyToggled"/>
+                    </controls:SettingsCard>
+
                     <controls:SettingsCard Header="Keep the screen on too"
                                             Description="Screen stays on and unlocked.">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -413,14 +423,17 @@
                         <Button x:Name="ScreenRestoreBtn" Content="Restore" Click="OnScreenRestore"/>
                     </controls:SettingsCard>
 
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                </StackPanel>
+
+                <StackPanel x:Name="CameraPanel" Spacing="4" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock Text="Camera" Style="{StaticResource SectionHeaderStyle}" VerticalAlignment="Center"/>
                         <zz:InfoIcon Subject="the camera"
                                      Info="Uses the infrared camera when there is one. No image is stored or sent."/>
                     </StackPanel>
 
                     <controls:SettingsCard x:Name="CameraCard"
-                                            Header="Camera screen control"
+                                            Header="Camera wake"
                                             Description="Screen off when nobody is there, on at movement.">
                         <ToggleSwitch x:Name="CameraToggle" OnContent="On" OffContent="Off" Toggled="OnCameraToggled">
                             <FlyoutBase.AttachedFlyout>
@@ -452,16 +465,44 @@
 
                     <controls:SettingsCard x:Name="CameraSensitivityCard"
                                             Header="Sensitivity"
-                                            Description="Higher reaches further and reacts to smaller changes.">
-                        <ComboBox x:Name="CameraSensitivityCombo" MinWidth="160" SelectionChanged="OnCameraSensitivityChanged"/>
+                                            Description="Share of the picture that has to change. Lower reacts to less.">
+                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock x:Name="CameraSensitivityValue" VerticalAlignment="Center" MinWidth="44"/>
+                            <Slider x:Name="CameraSensitivitySlider" Width="200" Minimum="0.5" Maximum="30"
+                                    StepFrequency="0.5" SmallChange="0.5" ValueChanged="OnCameraSensitivityChanged"/>
+                        </StackPanel>
                     </controls:SettingsCard>
 
-                    <controls:SettingsCard Header="Run with screen off"
-                                            Description="Programs keep running with the screen off. Needs a restart.">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <zz:InfoIcon Subject="running with the screen off"
-                                         Info="Switches off Modern Standby, the sleep that starts when the screen goes off. Needs a restart."/>
-                            <ToggleSwitch x:Name="ScreenOffToggle" OnContent="On" OffContent="Off" Toggled="OnScreenOffToggled"/>
+                    <controls:SettingsCard x:Name="CameraLiveCard"
+                                            Header="Movement now"
+                                            Description="What the camera sees changing, read while this page is open.">
+                        <TextBlock x:Name="CameraLiveText" VerticalAlignment="Center"/>
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard Header="When the screen goes off"
+                                            ContentAlignment="Vertical"
+                                            HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="4" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock x:Name="ScreenOffStateText" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <zz:InfoIcon Subject="running with the screen off"
+                                             Info="Keep running switches off Modern Standby. Needs a restart."/>
+                            </StackPanel>
+                            <RadioButton x:Name="ScreenOffSleepRadio" GroupName="SettingsScreenOff" Checked="OnScreenOffChosen">
+                                <StackPanel>
+                                    <TextBlock Text="Sleep"/>
+                                    <TextBlock x:Name="ScreenOffSleepText" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="ScreenOffKeepRadio" GroupName="SettingsScreenOff" Checked="OnScreenOffChosen">
+                                <StackPanel>
+                                    <TextBlock Text="Keep running"/>
+                                    <TextBlock x:Name="ScreenOffKeepText" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </RadioButton>
                         </StackPanel>
                     </controls:SettingsCard>
                     <Button x:Name="ScreenOffRestartButton" Content="Restart now" Visibility="Collapsed">

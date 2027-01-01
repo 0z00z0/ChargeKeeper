@@ -192,7 +192,7 @@ internal sealed class SettingsFile
         [JsonPropertyOrder(2)] public bool ScreenCameraEnabled { get; set; }
         // Nullable: a document without the keys would otherwise read no delay and the lowest sensitivity.
         [JsonPropertyOrder(3)] public int?                     ScreenCameraDelaySeconds { get; set; }
-        [JsonPropertyOrder(4)] public ScreenCameraSensitivity? ScreenCameraSensitivity  { get; set; }
+        [JsonPropertyOrder(4)] public double?                  ScreenCameraSensitivityPercent { get; set; }
         [JsonPropertyOrder(5)] public bool ScreenCameraBatteryAccepted { get; set; }
     }
 
@@ -330,7 +330,7 @@ internal sealed class SettingsFile
             ScreenSavedBrightness       = s.ScreenSavedBrightness,
             ScreenCameraEnabled         = s.ScreenCameraEnabled,
             ScreenCameraDelaySeconds    = s.ScreenCameraDelaySeconds,
-            ScreenCameraSensitivity     = s.ScreenCameraSensitivity,
+            ScreenCameraSensitivityPercent = s.ScreenCameraSensitivityPercent,
             ScreenCameraBatteryAccepted = s.ScreenCameraBatteryAccepted,
         },
         Notifications = new NotificationsGroup
@@ -429,7 +429,9 @@ internal sealed class SettingsFile
         ScreenSavedBrightness       = Screen.ScreenSavedBrightness,
         ScreenCameraEnabled         = Screen.ScreenCameraEnabled,
         ScreenCameraDelaySeconds    = Screen.ScreenCameraDelaySeconds ?? 60,
-        ScreenCameraSensitivity     = Screen.ScreenCameraSensitivity ?? Services.ScreenCameraSensitivity.High,
+        ScreenCameraSensitivityPercent = Math.Clamp(
+            Screen.ScreenCameraSensitivityPercent ?? ScreenCameraPolicy.DefaultSensitivity,
+            ScreenCameraPolicy.MinSensitivity, ScreenCameraPolicy.MaxSensitivity),
         ScreenCameraBatteryAccepted = Screen.ScreenCameraBatteryAccepted,
 
         LowBatteryWarningPct       = Notifications.LowBatteryWarningPct,

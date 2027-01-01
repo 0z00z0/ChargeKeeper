@@ -294,7 +294,7 @@ internal sealed class AppSettings
 
     public bool ScreenCameraEnabled { get; set; }
     public int ScreenCameraDelaySeconds { get; set; } = 60;
-    public ScreenCameraSensitivity ScreenCameraSensitivity { get; set; } = ScreenCameraSensitivity.High;
+    public double ScreenCameraSensitivityPercent { get; set; } = ScreenCameraPolicy.DefaultSensitivity;
 
     /// <summary>Running on battery was accepted; lasts until camera control is switched off.</summary>
     public bool ScreenCameraBatteryAccepted { get; set; }

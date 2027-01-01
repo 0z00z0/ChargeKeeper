@@ -82,7 +82,6 @@ public sealed partial class DashboardWindow : Window
     // expanded in place, overriding the collapsed dense row the setting would otherwise show. Reset
     // to collapsed every time the popup opens — see ShowNearTray — rather than persisted.
     private bool _smartChargeExpanded;
-    private bool _smartStandbyExpanded;
     private bool _runScreenOffExpanded;
     private bool _lidDelayExpanded;
     private bool _keepAwakeExpanded;
@@ -134,8 +133,6 @@ public sealed partial class DashboardWindow : Window
     // Null/false/false — nothing read yet — is also the right first-run default: every
     // capability-gated section it drives starts collapsed until a real read says otherwise.
     private static ChargeThresholdState? _cachedChargeState;
-    private static bool _cachedStandbySupported;
-    private static bool _cachedStandbyOn;
 
     public TimeSpan SinceHidden => DateTime.UtcNow - _hiddenAtUtc;
 
@@ -218,41 +215,66 @@ public sealed partial class DashboardWindow : Window
 
     private void OnScreenCameraChanged() => RunOnUi(() => { if (AppWindow.IsVisible) ApplyCameraControls(); });
 
-    // ── Camera screen control ───────────────────────────────────────────────────────────────────
+    // ── Camera wake ─────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>The header button and the Run with screen off row. Neither reaches the vendor.</summary>
     private void ApplyCameraControls()
     {
-        CameraButton.Visibility = ScreenCameraService.HasCamera ? Visibility.Visible : Visibility.Collapsed;
-        CameraButton.IsChecked  = ScreenCameraService.IsEnabled;
-        ToolTipService.SetToolTip(CameraButton, ScreenCameraService.Describe(ScreenCameraService.Status));
-
-        var standby = ScreenCameraService.Standby;
-        var state   = standby.State;
-        bool chosen = standby.IsChosen;
+        bool camera  = ScreenCameraService.HasCamera;
+        bool wake    = camera && ScreenCameraService.IsEnabled;
+        var status   = ScreenCameraService.Status;
+        var standby  = ScreenCameraService.Standby;
+        var state    = standby.State;
+        bool chosen  = standby.IsChosen;
         bool pending = ModernStandbySwitch.IsPending(state);
+        bool keep    = ModernStandbySwitch.ShowsOn(state, chosen);
 
         bool updating = _updatingBadges;
         _updatingBadges = true;
-        try { SetFeatureBadge(RunScreenOffBadge, RunScreenOffToggle, ModernStandbySwitch.ShowsOn(state, chosen)); }
-        finally { _updatingBadges = updating; }
-        RunScreenOffToggle.IsEnabled = ModernStandbySwitch.CanChange(state);
-        RunScreenOffDetailText.Text  = ModernStandbySwitch.Describe(state, chosen);
-        RestartButton.Visibility     = pending ? Visibility.Visible : Visibility.Collapsed;
+        try
+        {
+            CameraWakeBadge.Visibility = camera ? Visibility.Visible : Visibility.Collapsed;
+            SetFeatureBadge(CameraWakeBadge, CameraWakeToggle, wake);
+            CameraWakeStatusText.Text       = wake ? ScreenCameraService.StatusLine(status) : string.Empty;
+            CameraWakeStatusText.Visibility = wake && status != CameraControlStatus.Off ? Visibility.Visible : Visibility.Collapsed;
 
-        // Never collapsed while a restart is pending: the button lives in the row.
-        ApplyOneLineCollapse(RunScreenOffBadge, RunScreenOffToggle, _runScreenOffExpanded,
-            SettingsService.Current.OneLineUntilItMatters && !pending,
-            RunScreenOffExpandedHeader, RunScreenOffCollapsedHeader, RunScreenOffChevronHost, RunScreenOffChevronGlyph);
+            ScreenOffSleepRadio.IsChecked = state != RunScreenOffState.Unreadable && !keep;
+            ScreenOffKeepRadio.IsChecked  = keep;
+        }
+        finally { _updatingBadges = updating; }
+
+        // Camera wake chooses Keep running itself, so only a state that needs attention shows.
+        RunScreenOffBadge.Visibility = !wake || pending || state == RunScreenOffState.NotAccepted
+            ? Visibility.Visible : Visibility.Collapsed;
+        ScreenOffSleepText.Text = ModernStandbySwitch.SleepText;
+        ScreenOffKeepText.Text  = ModernStandbySwitch.KeepRunningText(StandbyCapability.Read()?.SupportsS3 == true);
+        ScreenOffSleepRadio.IsEnabled = ScreenOffKeepRadio.IsEnabled = ModernStandbySwitch.CanChange(state);
+        RunScreenOffDetailText.Text = ModernStandbySwitch.Describe(state, chosen);
+        RunScreenOffDetailText.Visibility = state is RunScreenOffState.On or RunScreenOffState.OnWithoutS3 or RunScreenOffState.Off
+            ? Visibility.Collapsed : Visibility.Visible;
+        RestartButton.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+
+        bool eligible  = SettingsService.Current.OneLineUntilItMatters && !wake && state == RunScreenOffState.Off;
+        bool collapsed = eligible && !_runScreenOffExpanded;
+        RunScreenOffBadge.Background      = keep ? AppColors.BadgeActiveBrush : AppColors.BadgeInactiveBrush;
+        RunScreenOffBadge.BorderBrush     = keep ? null : AppColors.BadgeBorderBrush;
+        RunScreenOffBadge.Padding         = collapsed ? OneLineBadgePadding : BadgePadding;
+        RunScreenOffBadge.BorderThickness = collapsed || keep ? NoBorder : BadgeBorder;
+        RunScreenOffExpandedHeader.Visibility  = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        RunScreenOffCollapsedHeader.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
+        RunScreenOffChevronHost.Visibility     = eligible ? Visibility.Visible : Visibility.Collapsed;
+        RunScreenOffChevronGlyph.Glyph         = _runScreenOffExpanded ? ChevronUpGlyph : ChevronDownGlyph;
+        ScreenOffChoices.Visibility            = collapsed || wake ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void OnCameraButton(object sender, RoutedEventArgs e)
+    private void OnCameraWakeToggled(object sender, RoutedEventArgs e)
     {
-        bool on = CameraButton.IsChecked == true;
+        if (_updatingBadges) return;
+
+        bool on = CameraWakeToggle.IsOn;
         if (on && ScreenCameraService.NeedsBatteryConsent)
         {
-            CameraButton.IsChecked = false;
-            FlyoutBase.ShowAttachedFlyout(CameraButton);
+            ApplyCameraControls();
+            FlyoutBase.ShowAttachedFlyout(CameraWakeToggle);
             return;
         }
         SwitchCamera(on, acceptBattery: false);
@@ -268,20 +290,29 @@ public sealed partial class DashboardWindow : Window
 
     private void SwitchCamera(bool on, bool acceptBattery) => Task.Run(() =>
     {
-        try { ScreenCameraService.SetEnabled(on, acceptBattery, ActionCause.Dashboard("camera button")); }
+        var cause = ActionCause.Dashboard("Camera wake switch");
+        bool switched = false;
+        try { switched = ScreenCameraService.SetEnabled(on, acceptBattery, cause); }
         catch (Exception ex) { AppLog.Error("DashboardWindow.SwitchCamera", ex); }
-        finally { RunOnUi(ApplyCameraControls); }
+        finally
+        {
+            RunOnUi(() =>
+            {
+                ApplyCameraControls();
+                if (switched) _ = CameraWakeDialogs.AfterSwitchAsync(Content.XamlRoot, on, cause);
+            });
+        }
     });
 
-    private void OnRunScreenOffToggled(object sender, RoutedEventArgs e)
+    private void OnScreenOffChosen(object sender, RoutedEventArgs e)
     {
         if (_updatingBadges) return;
 
-        bool on = RunScreenOffToggle.IsOn;
+        bool on = ReferenceEquals(sender, ScreenOffKeepRadio);
         Task.Run(() =>
         {
-            try { ScreenCameraService.SetRunWithScreenOff(on, ActionCause.Dashboard("Run with screen off toggle")); }
-            catch (Exception ex) { AppLog.Error("DashboardWindow.OnRunScreenOffToggled", ex); }
+            try { ScreenCameraService.SetRunWithScreenOff(on, ActionCause.Dashboard("screen off choice")); }
+            catch (Exception ex) { AppLog.Error("DashboardWindow.OnScreenOffChosen", ex); }
             finally { RunOnUi(ApplyCameraControls); }
         });
     }
@@ -385,7 +416,6 @@ public sealed partial class DashboardWindow : Window
 
         // Every badge starts collapsed again on a fresh open — see the fields' own comment.
         _smartChargeExpanded  = false;
-        _smartStandbyExpanded = false;
         _lidDelayExpanded     = false;
         _keepAwakeExpanded    = false;
         _runScreenOffExpanded = false;
@@ -404,7 +434,7 @@ public sealed partial class DashboardWindow : Window
         ApplyKeepAwakeBadge();
         ApplyLidBadge();
         ApplyCameraControls();
-        ApplyStatusBadges(_cachedChargeState, _cachedStandbySupported, _cachedStandbyOn);
+        ApplyStatusBadges(_cachedChargeState);
         PlaceWindow();
         AppWindow.Show();
         Activate();
@@ -549,13 +579,9 @@ public sealed partial class DashboardWindow : Window
         Task.Run(() =>
         {
             ChargeThresholdState? chargeState;
-            bool standbySupported;
-            bool standbyOn;
             try
             {
                 chargeState      = ChargeThresholdService.Read();
-                standbySupported = StandbyService.IsSupported;
-                standbyOn        = StandbyService.IsRunning();
             }
             catch (Exception ex)
             {
@@ -564,9 +590,7 @@ public sealed partial class DashboardWindow : Window
             }
 
             _cachedChargeState      = chargeState;
-            _cachedStandbySupported = standbySupported;
-            _cachedStandbyOn        = standbyOn;
-            RunOnUi(() => ApplyStatusBadges(chargeState, standbySupported, standbyOn));
+            RunOnUi(() => ApplyStatusBadges(chargeState));
         });
     }
 
@@ -689,14 +713,14 @@ public sealed partial class DashboardWindow : Window
     /// Called on the UI thread after the background read. Guards the whole apply, since every switch
     /// write raises <c>Toggled</c>; try/finally so a throw part-way cannot latch the guard.
     /// </summary>
-    private void ApplyStatusBadges(ChargeThresholdState? chargeState, bool standbySupported, bool standbyOn)
+    private void ApplyStatusBadges(ChargeThresholdState? chargeState)
     {
         _updatingBadges = true;
-        try { WriteStatusBadges(chargeState, standbySupported, standbyOn); }
+        try { WriteStatusBadges(chargeState); }
         finally { _updatingBadges = false; }
     }
 
-    private void WriteStatusBadges(ChargeThresholdState? liveState, bool standbySupported, bool standbyOn)
+    private void WriteStatusBadges(ChargeThresholdState? liveState)
     {
         var display     = ChargeThresholdView.ForDisplay(liveState);
         var chargeState = display.Shown;
@@ -809,21 +833,7 @@ public sealed partial class DashboardWindow : Window
             TravelOverrideButton.Visibility = Visibility.Collapsed;
         }
 
-        // A vendor with no standby scheduling hides the control rather than offering a dead switch.
-        SmartStandbyBadge.Visibility = standbySupported ? Visibility.Visible : Visibility.Collapsed;
-        if (standbySupported)
-        {
-            SetFeatureBadge(SmartStandbyBadge, SmartStandbyToggle, standbyOn);
-            // Smart Standby works through Modern Standby and has nothing to do without it.
-            bool noModernStandby = StandbyCapability.Read() is { ModernStandby: false };
-            SmartStandbyToggle.IsEnabled = !noModernStandby;
-            SmartStandbyDetailText.Text  = noModernStandby ? "No effect while Modern Standby is off"
-                : standbyOn ? "On — hibernates by learned hours"
-                : "Off — hibernates by the Windows settings";
-        }
-
         if (chargeVisible)    ApplySmartChargeCollapse();
-        if (standbySupported) ApplySmartStandbyCollapse();
 
         // Last: measuring earlier would size the window to a row that is about to disappear.
         // ShowNearTray places and reveals the window itself before the first vendor read ever
@@ -1058,23 +1068,13 @@ public sealed partial class DashboardWindow : Window
     private void OnSmartChargeCollapsedRowTapped(object sender, TappedRoutedEventArgs e)
     {
         _smartChargeExpanded = !_smartChargeExpanded;
-        ApplyStatusBadges(_cachedChargeState, _cachedStandbySupported, _cachedStandbyOn);
+        ApplyStatusBadges(_cachedChargeState);
     }
 
     private void ApplySmartChargeCollapse() => ApplyOneLineCollapse(
         SmartChargeBadge, SmartChargeToggle, _smartChargeExpanded, SettingsService.Current.OneLineUntilItMatters,
         SmartChargeExpandedHeader, SmartChargeCollapsedHeader, SmartChargeChevronHost, SmartChargeChevronGlyph,
         ThresholdSliders, ThresholdFixedNote, PresetButtonPanel, TravelOverrideButton);
-
-    private void OnSmartStandbyCollapsedRowTapped(object sender, TappedRoutedEventArgs e)
-    {
-        _smartStandbyExpanded = !_smartStandbyExpanded;
-        ApplySmartStandbyCollapse();
-    }
-
-    private void ApplySmartStandbyCollapse() => ApplyOneLineCollapse(
-        SmartStandbyBadge, SmartStandbyToggle, _smartStandbyExpanded, SettingsService.Current.OneLineUntilItMatters,
-        SmartStandbyExpandedHeader, SmartStandbyCollapsedHeader, SmartStandbyChevronHost, SmartStandbyChevronGlyph);
 
     private void OnLidDelayCollapsedRowTapped(object sender, TappedRoutedEventArgs e)
     {
@@ -1129,24 +1129,6 @@ public sealed partial class DashboardWindow : Window
                 AppLog.Error("DashboardWindow.OnSmartChargeToggled", ex);
                 RunOnUi(Refresh);   // StateChanged never fired — put the switch back where the device is
             }
-        });
-    }
-
-    /// <summary>
-    /// Smart Standby on/off. There is no StateChanged for standby, so the trailing
-    /// <see cref="Refresh"/> is what puts the switch back if the service control refused.
-    /// </summary>
-    private void OnSmartStandbyToggled(object sender, RoutedEventArgs e)
-    {
-        if (_updatingBadges) return;
-
-        bool on = SmartStandbyToggle.IsOn;
-        Task.Run(() =>
-        {
-            // The service records the outcome itself, refusal included, so nothing is written here.
-            try { StandbyService.SetEnabled(on, ActionCause.Dashboard("Smart Standby toggle")); }
-            catch (Exception ex) { AppLog.Error("DashboardWindow.OnSmartStandbyToggled", ex); }
-            finally { RunOnUi(Refresh); }
         });
     }
 

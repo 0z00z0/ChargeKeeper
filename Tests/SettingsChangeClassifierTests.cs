@@ -87,6 +87,12 @@ public class SettingsChangeClassifierTests
             return;
         }
 
+        if (bare == typeof(double))
+        {
+            property.SetValue(settings, value is double d ? d + 1 : 1.0);
+            return;
+        }
+
         if (bare.IsEnum)
         {
             object first = Enum.GetValues(bare).Cast<object>().First(v => !Equals(v, value));

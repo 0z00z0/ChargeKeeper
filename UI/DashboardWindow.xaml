@@ -57,28 +57,6 @@
             <!-- The shared quick-button chrome, with the square footprint and zero padding a glyph
                  needs in place of the row metrics. -->
             <StackPanel Grid.Column="1" x:Name="HeaderButtons" Orientation="Horizontal" Spacing="4">
-            <ToggleButton x:Name="CameraButton"
-                          Style="{StaticResource TimeScaleButtonStyle}"
-                          Width="28" Height="28"
-                          Padding="0"
-                          VerticalAlignment="Center"
-                          Visibility="Collapsed"
-                          AutomationProperties.Name="Camera screen control"
-                          Click="OnCameraButton">
-                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="14"/>
-                <FlyoutBase.AttachedFlyout>
-                    <Flyout x:Name="CameraBatteryFlyout" ShouldConstrainToRootBounds="True">
-                        <StackPanel MaxWidth="260" Spacing="8">
-                            <TextBlock Text="On battery, this drains faster and the computer no longer sleeps by itself."
-                                       TextWrapping="Wrap" FontSize="12"/>
-                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                <Button Content="Switch on" Style="{StaticResource TimeScaleButtonStyle}" Click="OnCameraBatteryAccept"/>
-                                <Button Content="Cancel" Style="{StaticResource TimeScaleButtonStyle}" Click="OnCameraBatteryCancel"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </Flyout>
-                </FlyoutBase.AttachedFlyout>
-            </ToggleButton>
             <Button x:Name="SettingsButton"
                     Style="{StaticResource TimeScaleButtonStyle}"
                     Width="28" Height="28"
@@ -446,6 +424,48 @@
                 </StackPanel>
             </Border>
 
+            <Border x:Name="CameraWakeBadge"
+                    CornerRadius="6"
+                    Padding="10,5"
+                    Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="1">
+                        <TextBlock Text="Camera wake" Style="{StaticResource DashboardHeaderStyle}"/>
+                        <TextBlock Text="Screen off when nobody is there, on at movement."
+                                   FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="CameraWakeStatusText"
+                                   FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1"
+                                  x:Name="CameraWakeToggle"
+                                  OnContent=""
+                                  OffContent=""
+                                  MinWidth="0"
+                                  VerticalAlignment="Center"
+                                  AutomationProperties.Name="Camera wake"
+                                  Toggled="OnCameraWakeToggled">
+                        <FlyoutBase.AttachedFlyout>
+                            <Flyout x:Name="CameraBatteryFlyout" ShouldConstrainToRootBounds="True">
+                                <StackPanel MaxWidth="260" Spacing="8">
+                                    <TextBlock Text="On battery, this drains faster and the computer no longer sleeps by itself."
+                                               TextWrapping="Wrap" FontSize="12"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                        <Button Content="Switch on" Style="{StaticResource TimeScaleButtonStyle}" Click="OnCameraBatteryAccept"/>
+                                        <Button Content="Cancel" Style="{StaticResource TimeScaleButtonStyle}" Click="OnCameraBatteryCancel"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Flyout>
+                        </FlyoutBase.AttachedFlyout>
+                    </ToggleSwitch>
+                </Grid>
+            </Border>
+
             <Border x:Name="RunScreenOffBadge"
                     CornerRadius="6"
                     Padding="10,5">
@@ -454,16 +474,15 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel x:Name="RunScreenOffExpandedHeader"
                                     Grid.Column="0" Spacing="1">
-                            <TextBlock Text="Run with screen off"
+                            <TextBlock Text="When the screen goes off"
                                        Style="{StaticResource DashboardHeaderStyle}">
                                 <ToolTipService.ToolTip>
                                     <ToolTip>
                                         <StackPanel MaxWidth="280" Spacing="6">
-                                            <TextBlock Text="Switches off Modern Standby, the sleep that starts when the screen goes off."
+                                            <TextBlock Text="Keep running switches off Modern Standby."
                                                        FontWeight="SemiBold"
                                                        FontSize="13"
                                                        TextWrapping="Wrap"/>
@@ -474,7 +493,6 @@
                                 </ToolTipService.ToolTip>
                             </TextBlock>
                             <TextBlock x:Name="RunScreenOffDetailText"
-                                       Text="—"
                                        FontSize="11"
                                        TextWrapping="Wrap"
                                        MaxLines="2"
@@ -485,18 +503,10 @@
                                     Grid.Column="0" Orientation="Horizontal" Spacing="6"
                                     VerticalAlignment="Center"
                                     Visibility="Collapsed">
-                            <TextBlock Text="Run with screen off" Style="{StaticResource DashboardHeaderStyle}"/>
-                            <TextBlock Text="Off" FontSize="11" VerticalAlignment="Bottom" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Text="When the screen goes off" Style="{StaticResource DashboardHeaderStyle}"/>
+                            <TextBlock Text="Sleep" FontSize="11" VerticalAlignment="Bottom" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                         </StackPanel>
-                        <ToggleSwitch Grid.Column="1"
-                                      x:Name="RunScreenOffToggle"
-                                      OnContent=""
-                                      OffContent=""
-                                      MinWidth="0"
-                                      VerticalAlignment="Center"
-                                      AutomationProperties.Name="Run with screen off"
-                                      Toggled="OnRunScreenOffToggled"/>
-                        <Border Grid.Column="2" x:Name="RunScreenOffChevronHost"
+                        <Border Grid.Column="1" x:Name="RunScreenOffChevronHost"
                                 Width="20" Height="20" Margin="4,0,0,0"
                                 Background="Transparent"
                                 VerticalAlignment="Center" HorizontalAlignment="Center"
@@ -507,6 +517,22 @@
                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
                         </Border>
                     </Grid>
+                    <StackPanel x:Name="ScreenOffChoices">
+                        <RadioButton x:Name="ScreenOffSleepRadio" GroupName="DashboardScreenOff" Checked="OnScreenOffChosen">
+                            <StackPanel>
+                                <TextBlock Text="Sleep" FontSize="12"/>
+                                <TextBlock x:Name="ScreenOffSleepText" FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="ScreenOffKeepRadio" GroupName="DashboardScreenOff" Checked="OnScreenOffChosen">
+                            <StackPanel>
+                                <TextBlock Text="Keep running" FontSize="12"/>
+                                <TextBlock x:Name="ScreenOffKeepText" FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
                     <Button x:Name="RestartButton"
                             Content="Restart now"
                             Style="{StaticResource TimeScaleButtonStyle}"
@@ -525,70 +551,6 @@
                         </Button.Flyout>
                     </Button>
                 </StackPanel>
-            </Border>
-
-            <Border x:Name="SmartStandbyBadge"
-                    CornerRadius="6"
-                    Padding="10,5">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <!-- Only the switch and the chevron change anything (#206) — no Tapped here. -->
-                    <StackPanel x:Name="SmartStandbyExpandedHeader"
-                                Grid.Column="0" Spacing="1">
-                        <TextBlock Text="Smart Standby"
-                                   Style="{StaticResource DashboardHeaderStyle}">
-                            <ToolTipService.ToolTip>
-                                <ToolTip>
-                                    <StackPanel MaxWidth="280" Spacing="6">
-                                        <TextBlock Text="Hibernates the computer once the learned active hours are over."
-                                                   FontWeight="SemiBold"
-                                                   FontSize="13"
-                                                   TextWrapping="Wrap"/>
-                                        <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.85"
-                                                   Text="Off leaves the Windows settings in charge."/>
-                                    </StackPanel>
-                                </ToolTip>
-                            </ToolTipService.ToolTip>
-                        </TextBlock>
-                        <TextBlock x:Name="SmartStandbyDetailText"
-                                   Text="—"
-                                   FontSize="11"
-                                   TextWrapping="Wrap"
-                                   MaxLines="2"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    </StackPanel>
-                    <!-- Only the chevron expands this row (#206) — no Tapped here. -->
-                    <StackPanel x:Name="SmartStandbyCollapsedHeader"
-                                Grid.Column="0" Orientation="Horizontal" Spacing="6"
-                                VerticalAlignment="Center"
-                                Visibility="Collapsed">
-                        <TextBlock Text="Smart Standby" Style="{StaticResource DashboardHeaderStyle}"/>
-                        <TextBlock Text="Off" FontSize="11" VerticalAlignment="Bottom" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    </StackPanel>
-                    <ToggleSwitch Grid.Column="1"
-                                  x:Name="SmartStandbyToggle"
-                                  OnContent=""
-                                  OffContent=""
-                                  MinWidth="0"
-                                  VerticalAlignment="Center"
-                                  AutomationProperties.Name="Smart Standby"
-                                  Toggled="OnSmartStandbyToggled"/>
-                    <Border Grid.Column="2" x:Name="SmartStandbyChevronHost"
-                            Width="20" Height="20" Margin="4,0,0,0"
-                            Background="Transparent"
-                            VerticalAlignment="Center" HorizontalAlignment="Center"
-                            Visibility="Collapsed"
-                            Tapped="OnSmartStandbyCollapsedRowTapped">
-                        <FontIcon x:Name="SmartStandbyChevronGlyph"
-                                  FontFamily="Segoe Fluent Icons" Glyph="&#xE70D;" FontSize="10"
-                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                    </Border>
-                </Grid>
             </Border>
 
             <!-- Smart Standby decides how the machine sleeps; this decides when. The delay and

@@ -5,7 +5,7 @@ using Windows.System.Power;
 namespace ChargeKeeper.Services;
 
 /// <summary>What the dashboard's camera button reports.</summary>
-internal enum CameraControlStatus { Off, On, RestartPending, PausedBattery, PausedLid, PausedKeepAwake, Failed, AccessOff }
+internal enum CameraControlStatus { Off, On, RestartPending, NotAccepted, PausedBattery, PausedLid, PausedKeepAwake, Failed, AccessOff }
 
 // The one path the dashboard, Settings and MQTT share; the decisions are ScreenCameraPolicy's.
 internal static class ScreenCameraService
@@ -20,7 +20,7 @@ internal static class ScreenCameraService
         () => DateTime.UtcNow,
         () => DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64));
 
-    private static readonly ExecutionStateHolder _holder = new("ScreenCamera", "camera screen control",
+    private static readonly ExecutionStateHolder _holder = new("ScreenCamera", "Camera wake",
         flags => (flags & NativeMethods.ES_DISPLAY_REQUIRED) != 0
             ? "OS keep-awake hold taken for the computer and the screen"
             : "OS keep-awake hold taken for the computer",
@@ -38,7 +38,12 @@ internal static class ScreenCameraService
     private static uint? _lastInput;
     private static uint _held = NativeMethods.ES_CONTINUOUS;
     private static volatile Reading _reading = new(CameraControlStatus.Off, null);
-    private static double _threshold = 1;
+    private static double _threshold = ScreenCameraPolicy.DefaultSensitivity;
+    private static int _attempt;
+    private static DateTime _openedUtc, _watchRetryAt;
+    private static double _lastPercent, _peakWhileOff;
+    private static volatile bool _watching;
+    private static double _live = double.NaN;
 
     private sealed record Reading(CameraControlStatus Status, bool? Presence);
 
@@ -53,6 +58,12 @@ internal static class ScreenCameraService
     public static CameraControlStatus Status => _reading.Status;
 
     public static bool? Presence => _reading.Presence;
+
+    /// <summary>The latest share of changed pixels in percent, or null with no open camera.</summary>
+    public static double? LiveChange => Volatile.Read(ref _live) is var v && double.IsNaN(v) ? null : v;
+
+    /// <summary>Holds the camera open for the live reading. Takes no lock; the next tick acts on it.</summary>
+    public static void Watch(bool on) => _watching = on;
 
     public static bool OnBattery => PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
 
@@ -71,8 +82,8 @@ internal static class ScreenCameraService
 
             _source = CameraMotion.Choose(await CameraMotion.FindAsync());
             AppLog.Info(_source is null
-                ? "Camera screen control: no camera found."
-                : $"Camera screen control: the {(_source.Infrared ? "infrared" : "ordinary")} camera \"{_source.Name}\" is the one used.");
+                ? "Camera wake: no camera found."
+                : $"Camera wake: the {(_source.Infrared ? "infrared" : "ordinary")} camera \"{_source.Name}\" is the one used.");
         }
         catch (Exception ex) { AppLog.Error("ScreenCameraService.Start", ex); }
 
@@ -107,7 +118,7 @@ internal static class ScreenCameraService
     public static string? CameraRefusal(bool on) =>
         !on ? null
         : !HasCamera ? "No camera found on this computer."
-        : OnBattery ? "Camera screen control is not switched on while on battery."
+        : OnBattery ? "Camera wake is not switched on while on battery."
         : null;
 
     /// <summary>Why the screen cannot be switched to this, or null where it can.</summary>
@@ -117,15 +128,15 @@ internal static class ScreenCameraService
         : KeepAwakeHoldsScreen() ? "Keep Awake holds the screen on."
         : null;
 
-    /// <summary>Switches camera control, and Run with screen off with it.</summary>
+    /// <summary>Switches Camera wake; switching it on chooses Keep running.</summary>
     public static bool SetEnabled(bool on, bool acceptBattery, ActionCause cause)
     {
         if (on && (!HasCamera || (NeedsBatteryConsent && !acceptBattery))) return false;
 
         try
         {
-            if (!on || Standby.State is not (RunScreenOffState.NoModernStandby or RunScreenOffState.Unreadable))
-                Standby.FollowCamera(on);
+            if (on && Standby.State is not (RunScreenOffState.NoModernStandby or RunScreenOffState.Unreadable))
+                Standby.Set(true);
         }
         catch (Exception ex)
         {
@@ -138,8 +149,8 @@ internal static class ScreenCameraService
             s.ScreenCameraEnabled = on;
             s.ScreenCameraBatteryAccepted = on && (s.ScreenCameraBatteryAccepted || acceptBattery);
         });
-        PowerLog.Event($"Camera screen control switched {(on ? "on" : "off")}", cause);
-        AppStatus.Set($"Camera screen control switched {(on ? "on" : "off")}");
+        PowerLog.Event($"Camera wake switched {(on ? "on" : "off")}", cause);
+        AppStatus.Set($"Camera wake switched {(on ? "on" : "off")}");
 
         lock (_gate)
         {
@@ -147,7 +158,7 @@ internal static class ScreenCameraService
             if (!on)
             {
                 _accessOff = false;
-                CloseCamera();
+                if (!_watching) CloseCamera();
                 if (_offByUs) TurnScreenOn(cause);
             }
         }
@@ -156,7 +167,7 @@ internal static class ScreenCameraService
         return true;
     }
 
-    /// <summary>Switching it off also switches camera control off.</summary>
+    /// <summary>Switching it off also switches Camera wake off.</summary>
     public static bool SetRunWithScreenOff(bool on, ActionCause cause)
     {
         if (!on && IsEnabled) SetEnabled(false, false, cause);
@@ -233,8 +244,9 @@ internal static class ScreenCameraService
             if (!_running) return;
             var now = DateTime.UtcNow;
             var (enabled, delay, sensitivity) = SettingsService.Read(s =>
-                (s.ScreenCameraEnabled, s.ScreenCameraDelaySeconds, s.ScreenCameraSensitivity));
-            _threshold = ScreenCameraPolicy.Threshold(sensitivity);
+                (s.ScreenCameraEnabled, s.ScreenCameraDelaySeconds, s.ScreenCameraSensitivityPercent));
+            _threshold = sensitivity;
+            bool watching = _watching && HasCamera;
             bool active = enabled && HasCamera;
             var pause = active ? ReadPause() : CameraPause.None;
 
@@ -255,27 +267,36 @@ internal static class ScreenCameraService
                 _policy.Activity(now);
             }
 
+            // A camera that never answers counts as failed; one that opens later is dropped.
+            if (_opening && _policy.OpenOverdue(now))
+            {
+                _attempt++;
+                _opening = false;
+                _policy.CameraFailed(now);
+                _watchRetryAt = now + ScreenCameraPolicy.Retry;
+                ReportFailure("the camera did not open within 20 seconds");
+                if (_offByUs) TurnScreenOn("the camera failing");
+            }
+
             var inputs = new ScreenCameraInputs(active, pause, _offByUs, TimeSpan.FromSeconds(delay));
             bool failedBefore = _policy.Failed;
             var step = _policy.Tick(now, inputs);
             if (_policy.Failed && !failedBefore) ReportFailure("no frame arrived for 15 seconds");
 
-            if (step.TurnOn) TurnScreenOn(pause == CameraPause.None ? "the camera failing" : "camera screen control pausing");
+            if (step.TurnOn) TurnScreenOn(pause == CameraPause.None ? "the camera failing" : "Camera wake pausing");
             if (step.TurnOff) TurnScreenOff("no movement or input");
 
-            if (!step.CameraWanted) CloseCamera();
-            else if (_camera is null && !_opening) _ = OpenCameraAsync(_source!);
+            if (!step.CameraWanted && !watching) CloseCamera();
+            else if (_camera is null && !_opening && (step.CameraWanted || now >= _watchRetryAt))
+                _ = OpenCameraAsync(_source!);
 
-            Hold(active && pause == CameraPause.None
-                     ? NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED
-                       | (_offByUs ? 0 : NativeMethods.ES_DISPLAY_REQUIRED)
-                     : _offByUs ? NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED
-                                : NativeMethods.ES_CONTINUOUS);
+            Hold(HoldFlags(active && pause == CameraPause.None));
 
             var status = !enabled ? CameraControlStatus.Off
                 : pause switch
                 {
-                    CameraPause.RestartPending => CameraControlStatus.RestartPending,
+                    CameraPause.RestartPending => Standby.State == RunScreenOffState.NotAccepted
+                        ? CameraControlStatus.NotAccepted : CameraControlStatus.RestartPending,
                     CameraPause.LidShut        => CameraControlStatus.PausedLid,
                     CameraPause.KeepAwake      => CameraControlStatus.PausedKeepAwake,
                     CameraPause.Battery        => CameraControlStatus.PausedBattery,
@@ -300,11 +321,18 @@ internal static class ScreenCameraService
     }
 
     /// <summary>The camera button's tooltip and the Settings caption.</summary>
-    public static string Describe(CameraControlStatus status) => "Camera screen control" + status switch
+    public static string StatusLine(CameraControlStatus status)
+    {
+        var text = Describe(status)["Camera wake: ".Length..];
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    public static string Describe(CameraControlStatus status) => "Camera wake" + status switch
     {
         CameraControlStatus.Off             => ": off",
         CameraControlStatus.On              => ": on",
         CameraControlStatus.RestartPending  => ": starts after a restart",
+        CameraControlStatus.NotAccepted     => ": this computer did not accept the change",
         CameraControlStatus.PausedBattery   => ": paused on battery",
         CameraControlStatus.PausedLid       => ": paused while the lid is shut",
         CameraControlStatus.PausedKeepAwake => ": paused by Keep Awake",
@@ -312,21 +340,37 @@ internal static class ScreenCameraService
         _                                   => ": camera not available, screen stays on",
     };
 
+    private static uint HoldFlags(bool active) =>
+        active ? NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED
+                 | (_offByUs ? 0 : NativeMethods.ES_DISPLAY_REQUIRED)
+        : _offByUs ? NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED
+        : NativeMethods.ES_CONTINUOUS;
+
     private static void TurnScreenOff(ActionCause cause)
     {
-        if (!ScreenPower.TurnOff(cause)) return;
+        // The display hold is released before the screen is told to go off.
+        var held = _held;
+        if ((held & NativeMethods.ES_DISPLAY_REQUIRED) != 0)
+            Hold((held & ~NativeMethods.ES_DISPLAY_REQUIRED) | NativeMethods.ES_SYSTEM_REQUIRED);
+        if (!ScreenPower.TurnOff(cause)) { Hold(held); return; }
         _offByUs = true;
         _offAt = DateTime.UtcNow;
+        _peakWhileOff = 0;
         _policy.ScreenTurnedOff(_offAt);
         AppStatus.Set("Screen turned off");
     }
 
     private static void TurnScreenOn(ActionCause cause)
     {
+        if (_offByUs)
+            PowerLog.Say(FormattableString.CurrentCulture(
+                $"Camera wake turning the screen on after {(DateTime.UtcNow - _offAt).TotalSeconds:0} s off: last change {_lastPercent:0.##} %, highest {_peakWhileOff:0.##} %, threshold {_threshold:0.##} %."));
         _offByUs = false;
         _policy.ScreenTurnedOn();
         // The mouse movement that follows is not somebody at the computer.
         _ignoreInputUntil = DateTime.UtcNow + TimeSpan.FromSeconds(1);
+        // The display hold is taken before the screen is told to come on.
+        if (_running && IsEnabled) Hold(HoldFlags(true));
         ScreenPower.TurnOn(cause);
         _lastInput = NativeMethods.LastInputTick();
         AppStatus.Set("Screen turned on");
@@ -334,43 +378,56 @@ internal static class ScreenCameraService
 
     private static async Task OpenCameraAsync(CameraSource source)
     {
+        // Called with the gate held.
         _opening = true;
+        int attempt = ++_attempt;
+        _policy.CameraOpening(DateTime.UtcNow);
         try
         {
-            var camera = await CameraMotion.OpenAsync(source).ConfigureAwait(false);
+            var camera = await Task.Run(() => CameraMotion.OpenAsync(source)).ConfigureAwait(false);
             lock (_gate)
             {
-                if (!_running || !IsEnabled) { camera.Dispose(); return; }
+                if (attempt != _attempt || !_running || !(IsEnabled || _watching)) { camera.Dispose(); return; }
                 camera.Frame   += () => { lock (_gate) if (_camera == camera) _policy.Frame(DateTime.UtcNow); };
                 camera.Changed += percent => OnChanged(camera, percent);
                 camera.Failed  += message => OnFailed(camera, message);
                 _camera = camera;
                 _accessOff = false;
-                _policy.CameraOpened(DateTime.UtcNow);
-                AppLog.Info("Camera screen control: camera opened.");
+                _openedUtc = DateTime.UtcNow;
+                _policy.CameraOpened(_openedUtc);
+                AppLog.Info("Camera wake: camera opened.");
             }
         }
         catch (Exception ex)
         {
             lock (_gate)
             {
+                if (attempt != _attempt) return;
                 bool first = !_policy.Failed;
                 _accessOff = ex is UnauthorizedAccessException;
                 _policy.CameraFailed(DateTime.UtcNow);
+                _watchRetryAt = DateTime.UtcNow + ScreenCameraPolicy.Retry;
                 if (first) ReportFailure(ex.Message);
                 if (_offByUs) TurnScreenOn("the camera failing");
             }
         }
-        finally { _opening = false; }
+        finally { lock (_gate) if (attempt == _attempt) _opening = false; }
     }
 
     private static void OnChanged(CameraMotion camera, double percent)
     {
         lock (_gate)
         {
-            if (_camera != camera || !_policy.Motion(DateTime.UtcNow, percent, _threshold)) return;
+            if (_camera != camera) return;
+            var now = DateTime.UtcNow;
+            // The first seconds after opening change by themselves.
+            if (now - _openedUtc >= ScreenCameraPolicy.IgnoreAfterOpen) Volatile.Write(ref _live, percent);
+            if (!IsEnabled) return;
+            _lastPercent = percent;
+            if (_offByUs && now - _offAt >= ScreenCameraPolicy.IgnoreAfterOff) _peakWhileOff = Math.Max(_peakWhileOff, percent);
+            if (!_policy.Motion(now, percent, _threshold)) return;
             if (_offByUs) TurnScreenOn($"movement in front of the camera ({percent:0.##} % changed)");
-            else CloseCamera();
+            else if (!_watching) CloseCamera();
         }
     }
 
@@ -380,6 +437,8 @@ internal static class ScreenCameraService
         {
             if (_camera != camera) return;
             _camera = null;
+            Volatile.Write(ref _live, double.NaN);
+            _watchRetryAt = DateTime.UtcNow + ScreenCameraPolicy.Retry;
             _policy.CameraFailed(DateTime.UtcNow);
             ReportFailure(message);
             if (_offByUs) TurnScreenOn("the camera failing");
@@ -390,7 +449,7 @@ internal static class ScreenCameraService
 
     private static void ReportFailure(string why)
     {
-        AppLog.Info($"Camera screen control: the camera failed, so the screen stays on: {why}");
+        AppLog.Info($"Camera wake: the camera failed, so the screen stays on: {why}");
         AppStatus.Set("Camera failed, the screen stays on");
     }
 
@@ -399,9 +458,10 @@ internal static class ScreenCameraService
         _policy.CameraClosed();
         if (_camera is not { } camera) return;
         _camera = null;
+        Volatile.Write(ref _live, double.NaN);
         // Off this thread, which holds the gate the frame handler takes.
         Task.Run(camera.Dispose);
-        AppLog.Info("Camera screen control: camera closed.");
+        AppLog.Info("Camera wake: camera closed.");
     }
 
     private static void Hold(uint flags)
