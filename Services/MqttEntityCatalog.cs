@@ -104,6 +104,7 @@ internal static class MqttEntityCatalog
     public const string NetworkIpAddress      = "network_ip_address";
     public const string NetworkAdapterName    = "network_adapter_name";
     public const string NetworkProfileMatched = "network_profile";
+    public const string NetworkWakeReady      = "network_wake_ready";
 
     public const string AppVersion   = "app_version";
     public const string StartupDelay = "startup_delay";
@@ -652,6 +653,13 @@ internal static class MqttEntityCatalog
                 // Matched nothing is a reading, not an absence, so it publishes the literal rather
                 // than falling through to the reset one.
                 Read = () => surface() is { } v ? v.MatchedNetworkProfile ?? SurfaceReader.NoProfile : null,
+            },
+            new MqttBinarySensor
+            {
+                EntityId = NetworkWakeReady, Name = "Network wake ready", Group = MqttPublishGroups.Network,
+                Description = "On when Windows lists a wired adapter that can wake the computer and it is on mains power.",
+                Icon = "mdi:lan-pending",
+                Read = () => surface()?.NetworkWakeReady,
             },
 
             // ── App diagnostics ──────────────────────────────────────────────────────────────────

@@ -49,7 +49,8 @@ internal readonly record struct SurfaceState(
     AppChange? LastChange,
     DateTimeOffset? LastChangeAt,
     LidEventKind? LastLidEvent,
-    DateTimeOffset? LastLidEventAt);
+    DateTimeOffset? LastLidEventAt,
+    bool? NetworkWakeReady = null);
 
 /// <summary>What the hardware can actually do, from the vendor gates the UI already uses. Announcing
 /// a control the machine cannot honour would leave the receiver with an entity that silently does
@@ -134,6 +135,7 @@ internal static class SurfaceReader
             ScreenOn:               ScreenPower.IsOn,
             ScreenCameraEnabled:    s.ScreenCameraEnabled,
             ScreenPresence:         ScreenCameraService.Presence,
+            NetworkWakeReady:       WakeReadiness.Current,
             AppStatus:              Services.AppStatus.Current,
             LowBatteryWarning:      s.LowBatteryWarningEnabled,
             LowBatteryLevel:        s.LowBatteryWarningPct,

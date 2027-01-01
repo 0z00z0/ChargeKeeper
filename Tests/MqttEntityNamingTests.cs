@@ -81,6 +81,7 @@ public class MqttEntityNamingTests
         "chargekeeper_office_x1_network_ip_address",
         "chargekeeper_office_x1_network_adapter_name",
         "chargekeeper_office_x1_network_profile",
+        "chargekeeper_office_x1_network_wake_ready",
         "chargekeeper_office_x1_app_version",
         "chargekeeper_office_x1_startup_delay",
         "chargekeeper_office_x1_icon_mode",
