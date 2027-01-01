@@ -1,3 +1,4 @@
+using System.Reflection;
 using ChargeKeeper.Services;
 using Xunit;
 
@@ -105,5 +106,21 @@ public class ScreenCameraTests
         Assert.Equal("Screen turned off", status.Current);
         now = At(60);
         Assert.Null(status.Current);
+    }
+
+    /// <summary>The MQTT surface reads these while holding the settings lock, which the camera loop
+    /// takes inside its own lock: waiting here stops the whole application.</summary>
+    [Fact]
+    public void PresenceAndStatusAreRead_WhileTheCameraLoopHoldsItsLock()
+    {
+        var gate = (Lock)typeof(ScreenCameraService)
+            .GetField("_gate", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        var reader = new Thread(() => { _ = ScreenCameraService.Presence; _ = ScreenCameraService.Status; })
+            { IsBackground = true };
+        lock (gate)
+        {
+            reader.Start();
+            Assert.True(reader.Join(TimeSpan.FromSeconds(5)));
+        }
     }
 }

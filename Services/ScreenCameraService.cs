@@ -26,7 +26,8 @@ internal static class ScreenCameraService
             : "OS keep-awake hold taken for the computer",
         "ScreenCameraService.Hold");
 
-    // Guards everything below; camera events and the timer arrive on their own threads.
+    // Guards everything below; camera events and the timer arrive on their own threads. Settings are
+    // read while it is held, so nothing that holds the settings lock may take it.
     private static readonly Lock _gate = new();
     private static ScreenCameraPolicy _policy = new(DateTime.UtcNow);
     private static System.Threading.Timer? _timer;
@@ -36,9 +37,10 @@ internal static class ScreenCameraService
     private static DateTime _offAt, _ignoreInputUntil;
     private static uint? _lastInput;
     private static uint _held = NativeMethods.ES_CONTINUOUS;
-    private static CameraControlStatus _status;
-    private static bool? _presence;
+    private static volatile Reading _reading = new(CameraControlStatus.Off, null);
     private static double _threshold = 1;
+
+    private sealed record Reading(CameraControlStatus Status, bool? Presence);
 
     /// <summary>Raised off the UI thread when a switch, the status, presence or the screen moves.</summary>
     public static event Action? Changed;
@@ -47,9 +49,10 @@ internal static class ScreenCameraService
 
     public static bool IsEnabled => SettingsService.Read(s => s.ScreenCameraEnabled);
 
-    public static CameraControlStatus Status { get { lock (_gate) return _status; } }
+    // Read without the gate: the MQTT surface reads these while holding the settings lock.
+    public static CameraControlStatus Status => _reading.Status;
 
-    public static bool? Presence { get { lock (_gate) return _presence; } }
+    public static bool? Presence => _reading.Presence;
 
     public static bool OnBattery => PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
 
@@ -281,14 +284,14 @@ internal static class ScreenCameraService
                          : CameraControlStatus.On,
                 };
             var presence = _policy.Presence(now, inputs);
-            if (status != _status && status is not (CameraControlStatus.Off or CameraControlStatus.On))
+            if (status != _reading.Status && status is not (CameraControlStatus.Off or CameraControlStatus.On))
             {
                 PowerLog.Say(Describe(status) + ".");
                 AppStatus.Set(Describe(status));
             }
-            moved = status != _status || presence != _presence;
-            _status = status;
-            _presence = presence;
+            var reading = new Reading(status, presence);
+            moved = reading != _reading;
+            _reading = reading;
         }
         catch (Exception ex) { AppLog.Error("ScreenCameraService.Tick", ex); }
         finally { _gate.Exit(); }

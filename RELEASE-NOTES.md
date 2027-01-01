@@ -9,6 +9,10 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.20.1
+
+- ChargeKeeper no longer stops responding, and Exit closes it again (#267).
+
 ## 2.20.0
 
 - Camera screen control turns the screen off when nobody is there and on again at movement in front
