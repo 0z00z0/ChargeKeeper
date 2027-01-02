@@ -16,6 +16,12 @@ internal static class ScreenPower
     /// <summary>Raised off the UI thread when Windows reports a new display state.</summary>
     public static event Action? Changed;
 
+    /// <summary>Raised where the screen is still off after the retry, with the attempt's number.</summary>
+    public static event Action<int>? TurnOnFailed;
+
+    /// <summary>The number of the latest off or on.</summary>
+    public static int Turn { get { lock (_retryGate) return _turn; } }
+
     public static bool IsOn => _state != 0;
 
     public static void Start(IntPtr window)
@@ -81,18 +87,21 @@ internal static class ScreenPower
                 lock (_retryGate)
                 {
                     if (turn != _turn) return;
-                    if (retried)
+                    if (!retried)
                     {
-                        PowerLog.Say($"The screen is {(IsOn ? "on" : "still off")} after the retry.");
+                        if (IsOn) return;
+                        retried = true;
+                        NativeMethods.PostMonitorPower(_window, on: true);
+                        NativeMethods.NudgeMouse();
+                        PowerLog.Say($"The screen stayed off, so it was told again and the display topology applied again ({NativeMethods.ReapplyDisplayTopology()}).");
+                        _retry?.Change(TimeSpan.FromSeconds(2), System.Threading.Timeout.InfiniteTimeSpan);
                         return;
                     }
+                    PowerLog.Say($"The screen is {(IsOn ? "on" : "still off")} after the retry.");
                     if (IsOn) return;
-                    retried = true;
-                    NativeMethods.PostMonitorPower(_window, on: true);
-                    NativeMethods.NudgeMouse();
-                    PowerLog.Say($"The screen stayed off, so it was told again and the display topology applied again ({NativeMethods.ReapplyDisplayTopology()}).");
-                    _retry?.Change(TimeSpan.FromSeconds(2), System.Threading.Timeout.InfiniteTimeSpan);
                 }
+                // Outside the retry lock: the listener takes its own lock and then this one.
+                TurnOnFailed?.Invoke(turn);
             }, null, TimeSpan.FromSeconds(2), System.Threading.Timeout.InfiniteTimeSpan);
         }
     }

@@ -602,4 +602,38 @@ internal static class NativeMethods
         catch { return null; }
     }
 
+    // ── Lock, sign-in and automatic logon ───────────────────────────────────────────────────────
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint param, IntPtr data, uint winIni);
+
+    /// <summary>Whether the screen saver asks for a sign-in afterwards.</summary>
+    internal static bool SetScreenSaverSecure(bool secure) =>
+        SystemParametersInfo(0x0077 /* SPI_SETSCREENSAVESECURE */, secure ? 1u : 0u, IntPtr.Zero,
+                             0x01 | 0x02 /* write the profile, announce the change */);
+
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool WTSQuerySessionInformation(
+        IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);
+
+    [DllImport("wtsapi32.dll")]
+    private static extern void WTSFreeMemory(IntPtr memory);
+
+    private const int CurrentSession = -1;
+
+    /// <summary>Whether this session is locked, or null when it cannot be read.</summary>
+    internal static bool? IsSessionLocked()
+    {
+        if (!WTSQuerySessionInformation(IntPtr.Zero, CurrentSession, 25 /* WTSSessionInfoEx */, out var buffer, out int bytes))
+            return null;
+        try
+        {
+            // WTSINFOEXW: the level, then the 8-byte aligned union of session id, state and flags.
+            if (bytes < 20) return null;
+            return Marshal.ReadInt32(buffer, 16) switch { 0 => true, 1 => false, _ => null };
+        }
+        finally { WTSFreeMemory(buffer); }
+    }
 }

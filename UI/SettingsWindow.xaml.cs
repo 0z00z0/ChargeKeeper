@@ -785,6 +785,7 @@ internal sealed partial class SettingsWindow : Window
         CameraCaptionText.Text       = caption ? ScreenCameraService.Describe(status) : string.Empty;
         CameraCaptionText.Visibility = caption ? Visibility.Visible : Visibility.Collapsed;
         CameraSettingsButton.Visibility = status == CameraControlStatus.AccessOff ? Visibility.Visible : Visibility.Collapsed;
+        CameraWakeDialogs.ShowLockWarning(CameraLockText, CameraLockButton, camera && settings.ScreenCameraEnabled);
 
         var standby = ScreenCameraService.Standby;
         var state = standby.State;
@@ -906,6 +907,9 @@ internal sealed partial class SettingsWindow : Window
         CameraSensitivityValue.Text = $"{percent:0.#} %";
         SettingsService.Update(s => s.ScreenCameraSensitivityPercent = percent);
     }
+
+    private async void OnSwitchOffLock(object sender, RoutedEventArgs e) =>
+        await CameraWakeDialogs.SwitchOffLockAsync(Content.XamlRoot, ActionCause.SettingsPage("Camera"));
 
     private void OnOpenCameraSettings(object sender, RoutedEventArgs e) =>
         _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-webcam"));

@@ -19,12 +19,14 @@ internal sealed class ScreenCameraPolicy
     public static readonly TimeSpan OpenLimit       = TimeSpan.FromSeconds(20);
     // The screen goes off only after an open camera has watched this long.
     public static readonly TimeSpan Watching        = TimeSpan.FromSeconds(8);
+    // After the screen failed to come on, movement waits this long before the next attempt.
+    public static readonly TimeSpan WakeRetry       = TimeSpan.FromSeconds(30);
 
     /// <summary>The share of changed pixels that counts as movement, in percent.</summary>
-    public const double MinSensitivity = 0.5, MaxSensitivity = 30, DefaultSensitivity = 10;
+    public const double MinSensitivity = 0.5, MaxSensitivity = 30, DefaultSensitivity = 1;
 
     private DateTime _lastActivity;
-    private DateTime? _openingAt, _openedAt, _offAt, _lastFrame, _lastHit, _retryAt;
+    private DateTime? _openingAt, _openedAt, _offAt, _lastFrame, _lastHit, _retryAt, _wakeFailedAt;
 
     public ScreenCameraPolicy(DateTime now) => _lastActivity = now;
 
@@ -55,6 +57,17 @@ internal sealed class ScreenCameraPolicy
 
     public void ScreenTurnedOff(DateTime now) => _offAt = now;
     public void ScreenTurnedOn() => _offAt = null;
+
+    public bool HasWakeFailed => _wakeFailedAt is not null;
+
+    public void WakeFailed(DateTime now) => _wakeFailedAt = now;
+
+    /// <summary>Windows reports the screen on, which ends a failed wake-up.</summary>
+    public void ScreenReportedOn() => _wakeFailedAt = null;
+
+    /// <summary>Whether movement may turn the screen on. A locked computer takes no simulated input.</summary>
+    public bool MayWake(DateTime now, bool locked) =>
+        _wakeFailedAt is not { } at || (!locked && now - at >= WakeRetry);
 
     /// <summary>A frame arrived, which ends a failure and restarts the delay.</summary>
     public void Frame(DateTime now)

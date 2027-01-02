@@ -441,6 +441,12 @@
                         <TextBlock x:Name="CameraWakeStatusText"
                                    FontSize="11" TextWrapping="Wrap"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock x:Name="CameraLockText"
+                                   FontSize="11" TextWrapping="Wrap" Visibility="Collapsed"
+                                   Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                        <Button x:Name="CameraLockButton" Content="Switch off the lock"
+                                Style="{StaticResource TimeScaleButtonStyle}" Margin="0,4,0,0"
+                                Visibility="Collapsed" Click="OnSwitchOffLock"/>
                     </StackPanel>
                     <ToggleSwitch Grid.Column="1"
                                   x:Name="CameraWakeToggle"

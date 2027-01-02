@@ -238,7 +238,11 @@ internal sealed class SettingsActions : ISettingsActions
 
     public void SetScreenCamera(bool on, string entityId)
     {
-        ScreenCameraService.SetEnabled(on, acceptBattery: false, ActionCause.HomeAssistant(entityId));
+        var cause = ActionCause.HomeAssistant(entityId);
+        // No question is asked over MQTT, so the lock is only said.
+        if (ScreenCameraService.SetEnabled(on, acceptBattery: false, cause) && on
+            && WindowsLockSetting.Live.Read() != WindowsLock.None)
+            PowerLog.Event("Camera wake: Windows is set to lock after the screen goes off", cause);
         Raise();
     }
 

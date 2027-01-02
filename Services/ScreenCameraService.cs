@@ -40,6 +40,9 @@ internal static class ScreenCameraService
     private static volatile Reading _reading = new(CameraControlStatus.Off, null);
     private static double _threshold = ScreenCameraPolicy.DefaultSensitivity;
     private static int _attempt;
+    // The attempt a failure may put back: one that came from movement or a command.
+    private static int _wakeTurn;
+    private static bool _waitLogged;
     private static DateTime _openedUtc, _watchRetryAt;
     private static double _lastPercent, _peakWhileOff;
     private static volatile bool _watching;
@@ -76,6 +79,7 @@ internal static class ScreenCameraService
         {
             ScreenPower.Start(window);
             ScreenPower.Changed += Raise;
+            ScreenPower.TurnOnFailed += OnTurnOnFailed;
             _running = true;
             // A run that ended with the screen off must not leave it there.
             if (IsEnabled) ScreenPower.TurnOn(ActionCause.Startup());
@@ -109,6 +113,7 @@ internal static class ScreenCameraService
             Hold(NativeMethods.ES_CONTINUOUS);
         }
         ScreenPower.Changed -= Raise;
+        ScreenPower.TurnOnFailed -= OnTurnOnFailed;
         ScreenPower.Stop();
     }
 
@@ -190,12 +195,15 @@ internal static class ScreenCameraService
             if (on)
             {
                 _policy.Activity(DateTime.UtcNow);
-                TurnScreenOn(cause);
+                TurnScreenOn(cause, retryable: true);
             }
             else if (ScreenRefusal(false) is null) TurnScreenOff(cause);
         }
         Raise();
     }
+
+    /// <summary>Raises <see cref="Changed"/> after a setting the camera surfaces show was written.</summary>
+    public static void Refresh() => Raise();
 
     /// <summary>Restarts the computer. Never forced, so an application with unsaved work can stop it.</summary>
     public static void Restart(ActionCause cause)
@@ -259,6 +267,8 @@ internal static class ScreenCameraService
                     if (_offByUs) TurnScreenOn("keyboard, mouse or touch input");
                 }
             }
+            if (ScreenPower.IsOn) _policy.ScreenReportedOn();
+
             // Windows turned it on by itself.
             if (_offByUs && ScreenPower.IsOn && now - _offAt > ScreenCameraPolicy.IgnoreAfterOff)
             {
@@ -360,7 +370,7 @@ internal static class ScreenCameraService
         AppStatus.Set("Screen turned off");
     }
 
-    private static void TurnScreenOn(ActionCause cause)
+    private static void TurnScreenOn(ActionCause cause, bool retryable = false)
     {
         if (_offByUs)
             PowerLog.Say(FormattableString.CurrentCulture(
@@ -372,8 +382,42 @@ internal static class ScreenCameraService
         // The display hold is taken before the screen is told to come on.
         if (_running && IsEnabled) Hold(HoldFlags(true));
         ScreenPower.TurnOn(cause);
+        _wakeTurn = retryable ? ScreenPower.Turn : 0;
         _lastInput = NativeMethods.LastInputTick();
         AppStatus.Set("Screen turned on");
+    }
+
+    // The screen counts as off by us again, so that later movement tries again.
+    private static void OnTurnOnFailed(int turn)
+    {
+        lock (_gate)
+        {
+            if (!_running || turn != _wakeTurn || turn != ScreenPower.Turn || ScreenPower.IsOn || _offByUs) return;
+            // Marked while paused or with a failed camera, every tick would turn it on again.
+            if (!HasCamera || !IsEnabled || ReadPause() != CameraPause.None || _policy.Failed) return;
+
+            var now = DateTime.UtcNow;
+            _offByUs = true;
+            _offAt = now;
+            _peakWhileOff = 0;
+            _waitLogged = false;
+            _policy.ScreenTurnedOff(now);
+            _policy.WakeFailed(now);
+            Hold(HoldFlags(true));
+            // The retry's own mouse movement is not a person.
+            _lastInput = NativeMethods.LastInputTick();
+        }
+    }
+
+    private static bool MovementMayWake(DateTime now)
+    {
+        bool locked = _policy.HasWakeFailed && NativeMethods.IsSessionLocked() == true;
+        if (locked && !_waitLogged)
+        {
+            _waitLogged = true;
+            PowerLog.Say("Camera wake: movement waits for the computer to be unlocked.");
+        }
+        return _policy.MayWake(now, locked);
     }
 
     private static async Task OpenCameraAsync(CameraSource source)
@@ -426,7 +470,11 @@ internal static class ScreenCameraService
             _lastPercent = percent;
             if (_offByUs && now - _offAt >= ScreenCameraPolicy.IgnoreAfterOff) _peakWhileOff = Math.Max(_peakWhileOff, percent);
             if (!_policy.Motion(now, percent, _threshold)) return;
-            if (_offByUs) TurnScreenOn($"movement in front of the camera ({percent:0.##} % changed)");
+            if (_offByUs)
+            {
+                if (MovementMayWake(now))
+                    TurnScreenOn($"movement in front of the camera ({percent:0.##} % changed)", retryable: true);
+            }
             else if (!_watching) CloseCamera();
         }
     }

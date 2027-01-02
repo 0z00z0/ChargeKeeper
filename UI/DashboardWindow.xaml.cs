@@ -242,6 +242,8 @@ public sealed partial class DashboardWindow : Window
         }
         finally { _updatingBadges = updating; }
 
+        CameraWakeDialogs.ShowLockWarning(CameraLockText, CameraLockButton, wake);
+
         // Camera wake chooses Keep running itself, so only a state that needs attention shows.
         RunScreenOffBadge.Visibility = !wake || pending || state == RunScreenOffState.NotAccepted
             ? Visibility.Visible : Visibility.Collapsed;
@@ -265,6 +267,9 @@ public sealed partial class DashboardWindow : Window
         RunScreenOffChevronGlyph.Glyph         = _runScreenOffExpanded ? ChevronUpGlyph : ChevronDownGlyph;
         ScreenOffChoices.Visibility            = collapsed || wake ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private async void OnSwitchOffLock(object sender, RoutedEventArgs e) =>
+        await CameraWakeDialogs.SwitchOffLockAsync(Content.XamlRoot, ActionCause.Dashboard("Switch off the lock button"));
 
     private void OnCameraWakeToggled(object sender, RoutedEventArgs e)
     {

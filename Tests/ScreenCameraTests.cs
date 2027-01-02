@@ -77,6 +77,21 @@ public class ScreenCameraTests
         Assert.False(step.TurnOff);
     }
 
+    [Fact]
+    public void AfterAFailedWakeUp_MovementWaitsForUnlockingAndThirtySeconds()
+    {
+        var policy = new ScreenCameraPolicy(Start);
+        Assert.True(policy.MayWake(At(0), locked: false));
+
+        policy.WakeFailed(At(0));
+        Assert.False(policy.MayWake(At(600), locked: true));
+        Assert.False(policy.MayWake(At(29), locked: false));
+        Assert.True(policy.MayWake(At(30), locked: false));
+
+        policy.ScreenReportedOn();
+        Assert.True(policy.MayWake(At(1), locked: false));
+    }
+
     private sealed class Store : IStandbyOverrideStore
     {
         public int? Override { get; set; }

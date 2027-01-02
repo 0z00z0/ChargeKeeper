@@ -454,6 +454,12 @@
                                FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"
                                Visibility="Collapsed"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <TextBlock x:Name="CameraLockText"
+                               FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"
+                               Visibility="Collapsed"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                    <Button x:Name="CameraLockButton" Content="Switch off the lock" Margin="0,0,0,8"
+                            Visibility="Collapsed" Click="OnSwitchOffLock"/>
                     <Button x:Name="CameraSettingsButton" Content="Open camera settings"
                             Visibility="Collapsed" Click="OnOpenCameraSettings"/>
 
