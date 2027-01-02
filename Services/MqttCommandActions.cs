@@ -276,7 +276,7 @@ internal sealed class SettingsActions : ISettingsActions
         var cause = ActionCause.HomeAssistant(entityId);
         // A press buffered around sleep can arrive before the resume notification does.
         await Task.Delay(TimeSpan.FromSeconds(5), ct);
-        if (RestartCommandGate.IsStale(receivedAt, RestartCommandGate.ResumedAt))
+        if (RestartCommandGate.JustSlept || RestartCommandGate.IsStale(receivedAt, RestartCommandGate.ResumedAt))
             PowerLog.Event("Restart command ignored: the computer has just resumed", cause);
         else
             ScreenCameraService.Restart(cause);

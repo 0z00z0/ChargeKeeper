@@ -423,7 +423,9 @@ end;
 
 function AutomaticLogonMarked(): Boolean;
 begin
-  Result := RegValueExists(HKLM64, 'SOFTWARE\ChargeKeeper', 'AutomaticLogonSid');
+  // HelloOnlyEarlier is left by a set-up that never finished; the same command puts it back.
+  Result := RegValueExists(HKLM64, 'SOFTWARE\ChargeKeeper', 'AutomaticLogonSid')
+            or RegValueExists(HKLM64, 'SOFTWARE\ChargeKeeper', 'HelloOnlyEarlier');
 end;
 
 // Only a logon ChargeKeeper set up is removed, and before the key holding its mark goes.

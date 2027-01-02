@@ -788,6 +788,7 @@ public partial class App : Application
         // notification is on a deadline, and a vendor read here would delay the machine going down.
         if (e.Mode == Microsoft.Win32.PowerModes.Suspend)
         {
+            RestartCommandGate.Suspending();
             SleepWatch.RecordSleep(DateTimeOffset.Now, LastKnownLevel());
             PowerLog.Say(SleepWatch.WentToSleep);
             return;

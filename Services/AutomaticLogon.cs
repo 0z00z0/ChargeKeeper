@@ -230,6 +230,8 @@ internal sealed class AutomaticLogon(IAutomaticLogonSystem system)
     /// <summary>For the uninstaller: a logon ChargeKeeper did not set up is left alone.</summary>
     public void RemoveForUninstall(ActionCause cause)
     {
+        // The uninstaller deletes the record next, so an unfinished set-up is undone now or never.
+        UndoUnfinished(cause);
         try { if (system.Mark is not null) SwitchOff(cause); }
         catch (Exception ex) { AppLog.Info($"Automatic logon failed with error {Number(ex)}{cause.Clause}"); }
     }
