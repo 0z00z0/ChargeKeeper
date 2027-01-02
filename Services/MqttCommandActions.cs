@@ -70,6 +70,9 @@ internal interface ISettingsActions
     void SetStartupDelay(int seconds);
     void SetIconMode(TrayIconMode mode);
     void SetDowntimeGap(int minutes);
+
+    /// <summary>Restarts the computer, unless the press is too close to a resume.</summary>
+    Task RestartComputer(string entityId, long receivedAt, CancellationToken ct);
 }
 
 /// <summary>The one rule a charge threshold arriving on its own has to obey: its companion stays put,
@@ -267,6 +270,17 @@ internal sealed class SettingsActions : ISettingsActions
     public void SetStartupDelay(int seconds)    => Write(s => s.StartupDelaySeconds = seconds);
     public void SetIconMode(TrayIconMode mode)  => Write(s => s.IconMode = mode);
     public void SetDowntimeGap(int minutes)     => Write(s => s.DowntimeGapMinutes = minutes);
+
+    public async Task RestartComputer(string entityId, long receivedAt, CancellationToken ct)
+    {
+        var cause = ActionCause.HomeAssistant(entityId);
+        // A press buffered around sleep can arrive before the resume notification does.
+        await Task.Delay(TimeSpan.FromSeconds(5), ct);
+        if (RestartCommandGate.IsStale(receivedAt, RestartCommandGate.ResumedAt))
+            PowerLog.Event("Restart command ignored: the computer has just resumed", cause);
+        else
+            ScreenCameraService.Restart(cause);
+    }
 
     private void Write(Action<AppSettings> mutate)
     {

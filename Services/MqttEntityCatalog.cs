@@ -36,7 +36,7 @@ internal sealed record MqttEntitySources
 }
 
 /// <summary>
-/// ChargeKeeper's published surface: sixty-one entities, their groups, their capability gates and
+/// ChargeKeeper's published surface: sixty-three entities, their groups, their capability gates and
 /// the domain seam each inbound command lands on. Pure — nothing here touches a broker or a settings
 /// singleton, so the same table composes in a test.
 /// </summary>
@@ -90,6 +90,7 @@ internal static class MqttEntityCatalog
     public const string ScreenCameraControl     = "screen_camera_control";
     public const string ScreenPresence          = "screen_presence";
     public const string AppStatusMessage        = "app_status";
+    public const string ComputerRestart         = "computer_restart";
 
     public const string LowBatteryWarning  = "low_battery_warning";
     public const string LowBatteryLevel    = "low_battery_level";
@@ -715,6 +716,18 @@ internal static class MqttEntityCatalog
                 Description = "The latest thing ChargeKeeper reports, with no value after one minute.",
                 Category = MqttEntityCategory.Diagnostic, Icon = "mdi:message-text-outline",
                 Read = () => surface()?.AppStatus,
+            },
+            new MqttButton
+            {
+                EntityId = ComputerRestart, Name = "App computer restart", Group = MqttPublishGroups.AppDiagnostics,
+                Description = "Restarts the computer; an application with unsaved work can stop it.",
+                Icon = "mdi:restart",
+                Press = () =>
+                {
+                    // Taken at receipt, not when the command worker gets to it.
+                    long receivedAt = Environment.TickCount64;
+                    return MqttCommandVerdict.Accept(ct => set.RestartComputer(ComputerRestart, receivedAt, ct));
+                },
             },
 
             // What the application itself is doing, and what the platform told it. Seven readings,

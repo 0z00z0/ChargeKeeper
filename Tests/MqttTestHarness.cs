@@ -123,6 +123,11 @@ internal sealed class FakeSettingsActions : ISettingsActions
     public void SetStartupDelay(int seconds) => Calls.Add($"StartupDelay={seconds}");
     public void SetIconMode(TrayIconMode mode) => Calls.Add($"IconMode={mode}");
     public void SetDowntimeGap(int minutes) => Calls.Add($"DowntimeGap={minutes}");
+    public Task RestartComputer(string entityId, long receivedAt, CancellationToken ct)
+    {
+        Record("RestartComputer", entityId);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Composes the entity table over fakes, and the two snapshots it reads. Every default is a

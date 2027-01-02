@@ -54,4 +54,22 @@ public class MqttEntityCommandTests
                      Send(MqttEntityCatalog.ChargeToFull, payload, charge: charge).Outcome);
         Assert.Equal(0, charge.ChargeToFullCalls);
     }
+
+    [Fact]
+    public void APressOnRestart_AsksForOneRestart()
+    {
+        var settings = new FakeSettingsActions();
+        MqttTestBed.Run(Send(MqttEntityCatalog.ComputerRestart, "PRESS", settings: settings));
+        Assert.Equal(["RestartComputer"], settings.Calls);
+        Assert.Equal(["computer_restart"], settings.Entities);
+    }
+
+    [Fact]
+    public void AnythingElseOnRestart_IsMalformedAndRestartsNothing()
+    {
+        var settings = new FakeSettingsActions();
+        Assert.Equal(MqttCommandOutcome.Malformed,
+                     Send(MqttEntityCatalog.ComputerRestart, "ON", settings: settings).Outcome);
+        Assert.Empty(settings.Calls);
+    }
 }

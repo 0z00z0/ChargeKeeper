@@ -222,6 +222,8 @@ internal sealed class MqttPublisher : IDisposable
     /// events itself, because the unsubscribe lifetime belongs to the host.</summary>
     public void OnPowerResume()
     {
+        RestartCommandGate.Resumed();
+
         // A resume is exactly when a vendor interface is least likely to answer, and exactly when the
         // readings are most likely to be stale.
         _live.Invalidate();

@@ -87,6 +87,7 @@ public class MqttEntityNamingTests
         "chargekeeper_office_x1_icon_mode",
         "chargekeeper_office_x1_downtime_gap",
         "chargekeeper_office_x1_app_status",
+        "chargekeeper_office_x1_computer_restart",
         "chargekeeper_office_x1_last_change",
         "chargekeeper_office_x1_last_change_time",
         "chargekeeper_office_x1_last_lid_event",

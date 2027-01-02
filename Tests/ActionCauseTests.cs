@@ -47,6 +47,7 @@ public class ActionCauseTests
         ("Services/NetworkProfiles.cs",        "SetEnabled"),
         ("Services/AutomaticLogon.cs",         "SwitchOn"),
         ("Services/AutomaticLogon.cs",         "SwitchOff"),
+        ("Services/ScreenCameraService.cs",    "Restart"),
     ];
 
     /// <summary>

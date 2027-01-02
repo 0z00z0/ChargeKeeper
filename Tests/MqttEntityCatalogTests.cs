@@ -21,7 +21,7 @@ namespace ChargeKeeper.Tests;
 public class MqttEntityCatalogTests
 {
     [Fact]
-    public void TheEntityMix_IsTwentyFiveSensorsFifteenSwitchesTenNumbersSixBinaryThreeSelectsTwoButtonsAndAText()
+    public void TheEntityMix_IsTwentyFiveSensorsFifteenSwitchesTenNumbersSixBinaryThreeSelectsThreeButtonsAndAText()
     {
         var byPlatform = MqttTestBed.Declared().All
             .GroupBy(e => e.Platform)
@@ -31,7 +31,7 @@ public class MqttEntityCatalogTests
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 ["sensor"] = 25, ["switch"] = 15, ["number"] = 10,
-                ["binary_sensor"] = 6, ["select"] = 3, ["button"] = 2, ["text"] = 1,
+                ["binary_sensor"] = 6, ["select"] = 3, ["button"] = 3, ["text"] = 1,
             },
             byPlatform);
     }

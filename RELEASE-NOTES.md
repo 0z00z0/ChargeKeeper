@@ -9,6 +9,10 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.22.0
+
+- Home Assistant can restart the computer (#272).
+
 ## 2.21.1
 
 - Camera wake finds a camera connected or reconnected after the start, without a restart (#271).

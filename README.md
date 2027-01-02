@@ -295,7 +295,7 @@ packages). The only **non-Microsoft** dependencies are:
 ## MQTT
 
 ChargeKeeper can publish its battery, charge and settings surface to an MQTT broker. When enabled it
-connects to your broker and announces a single **ChargeKeeper** device with sixty-one entities — battery
+connects to your broker and announces a single **ChargeKeeper** device with sixty-three entities — battery
 level and state, charge power, on-AC, battery health and the raw capacities, the system temperature
 and its recommended maximum where a reading is available, the Smart Charge limit
 and preset, Keep Awake, lid handling with both of its sleep conditions, the screen brightness, the
@@ -305,7 +305,7 @@ last reported and when, and what its lid-close wait and keep-awake hold are doin
 device offline if the app stops.
 
 Each entity has **its own bare topic carrying a plain value** — no JSON payload and no templates — so
-a shell script or a flow engine reads one with no parsing. Thirty-five of them take commands, and a
+a shell script or a flow engine reads one with no parsing. Thirty-two of them take commands, and a
 value the app will not act on is refused with a reason rather than silently clamped.
 
 The entities are announced with the **Home Assistant MQTT Discovery** convention — an openly
