@@ -11,11 +11,13 @@ in `ChargeKeeper.csproj`.
 
 ## 2.22.0
 
-- Home Assistant can restart the computer (#272).
-
-## 2.21.1
-
+- Camera wake warns when Windows is set to ask for a code after the screen goes off and can switch
+  that lock off, new movement tries again after a failed attempt to turn the screen on, and the default
+  sensitivity is 1 %; a stored value is kept, so set 10 % to 1 % once on the Camera page (#269).
+- Automatic logon can be switched on under Settings > General; administrators on the computer can
+  extract the password (#270).
 - Camera wake finds a camera connected or reconnected after the start, without a restart (#271).
+- Home Assistant has a button that restarts the computer (#272).
 
 ## 2.21.0
 

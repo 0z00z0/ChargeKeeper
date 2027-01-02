@@ -64,6 +64,11 @@ says the same in words, and `%AppData%\ChargeKeeper\Logs\app.log` carries the re
 - **Camera wake** — turns the screen off after a chosen time without movement or input, and on again
   at movement in front of the camera (infrared where there is one). The picture is compared in
   memory; **no image is stored or sent**. Switched from the dashboard, Settings → Camera, or MQTT.
+  Where Windows is set to ask for a code after the screen goes off, it says so and can switch that
+  lock off after a confirmation. A camera connected after the start is found without a restart.
+- **Automatic logon** — Windows signs in by itself when the computer starts (Settings window →
+  General). Anyone who starts the computer then gets in without a code, and its administrators can
+  extract the stored password. Uninstalling removes a logon ChargeKeeper set up.
 - **When the screen goes off** — Sleep, or Keep running, which switches Modern Standby off
   (`PlatformAoAcOverride`). It needs a restart, and closing the lid or pressing the power button
   then sleeps or hibernates as the computer's other sleep states allow. Camera wake chooses Keep
@@ -300,7 +305,7 @@ level and state, charge power, on-AC, battery health and the raw capacities, the
 and its recommended maximum where a reading is available, the Smart Charge limit
 and preset, Keep Awake, lid handling with both of its sleep conditions, the screen brightness, the
 screen itself and Camera wake, the latest status line, the warning thresholds, the
-detected network, and the app's own diagnostics — including what it last did, what the lid switch
+detected network, a button that restarts the computer, and the app's own diagnostics — including what it last did, what the lid switch
 last reported and when, and what its lid-close wait and keep-awake hold are doing now. An availability topic, with a Last-Will, marks the
 device offline if the app stops.
 
