@@ -171,6 +171,7 @@ internal sealed class MqttPublisher : IDisposable
     public void Republish()
     {
         _surface.Invalidate();
+        _capabilities.Invalidate();
         _publisher.Republish();
     }
 

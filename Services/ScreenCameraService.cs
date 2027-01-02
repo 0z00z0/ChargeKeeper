@@ -11,6 +11,7 @@ internal enum CameraControlStatus { Off, On, RestartPending, NotAccepted, Paused
 internal static class ScreenCameraService
 {
     private static readonly TimeSpan TickEvery = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan SearchEvery = TimeSpan.FromSeconds(30);
 
     public const string BatteryWarning = "On battery, this drains faster and the computer no longer sleeps by itself.";
 
@@ -31,8 +32,11 @@ internal static class ScreenCameraService
     private static readonly Lock _gate = new();
     private static ScreenCameraPolicy _policy = new(DateTime.UtcNow);
     private static System.Threading.Timer? _timer;
-    private static CameraSource? _source;
+    private static volatile CameraSource? _source;
     private static CameraMotion? _camera;
+    private static volatile bool _searching;
+    private static bool _searchFailed;
+    private static DateTime _searchAt;
     private static bool _opening, _accessOff, _offByUs, _running;
     private static DateTime _offAt, _ignoreInputUntil;
     private static uint? _lastInput;
@@ -52,6 +56,9 @@ internal static class ScreenCameraService
 
     /// <summary>Raised off the UI thread when a switch, the status, presence or the screen moves.</summary>
     public static event Action? Changed;
+
+    /// <summary>Raised off the gate when a camera is found where there was none.</summary>
+    public static event Action? CameraFound;
 
     public static bool HasCamera => _source is not null;
 
@@ -85,9 +92,8 @@ internal static class ScreenCameraService
             if (IsEnabled) ScreenPower.TurnOn(ActionCause.Startup());
 
             _source = CameraMotion.Choose(await CameraMotion.FindAsync());
-            AppLog.Info(_source is null
-                ? "Camera wake: no camera found."
-                : $"Camera wake: the {(_source.Infrared ? "infrared" : "ordinary")} camera \"{_source.Name}\" is the one used.");
+            if (_source is { } found) LogChosen(found);
+            else AppLog.Info("Camera wake: no camera found.");
         }
         catch (Exception ex) { AppLog.Error("ScreenCameraService.Start", ex); }
 
@@ -96,9 +102,11 @@ internal static class ScreenCameraService
             if (!_running) return;
             _policy = new ScreenCameraPolicy(DateTime.UtcNow);
             _lastInput = NativeMethods.LastInputTick();
+            _searchAt = DateTime.UtcNow + SearchEvery;
             _timer = new System.Threading.Timer(_ => Tick(), null, TickEvery, TickEvery);
         }
         Raise();
+        if (HasCamera) RaiseCameraFound();
     }
 
     public static void Stop()
@@ -251,6 +259,12 @@ internal static class ScreenCameraService
         {
             if (!_running) return;
             var now = DateTime.UtcNow;
+            // Whether or not Camera wake is on: its switch is unavailable without a camera.
+            if (_source is null && !_searching && now >= _searchAt)
+            {
+                _searchAt = now + SearchEvery;
+                _ = SearchAsync();
+            }
             var (enabled, delay, sensitivity) = SettingsService.Read(s =>
                 (s.ScreenCameraEnabled, s.ScreenCameraDelaySeconds, s.ScreenCameraSensitivityPercent));
             _threshold = sensitivity;
@@ -296,9 +310,10 @@ internal static class ScreenCameraService
             if (step.TurnOn) TurnScreenOn(pause == CameraPause.None ? "the camera failing" : "Camera wake pausing");
             if (step.TurnOff) TurnScreenOff("no movement or input");
 
-            if (!step.CameraWanted && !watching) CloseCamera();
+            // A failed camera is released even while watched, so that it is opened anew.
+            if (!step.CameraWanted && (!watching || _policy.Failed)) CloseCamera();
             else if (_camera is null && !_opening && (step.CameraWanted || now >= _watchRetryAt))
-                _ = OpenCameraAsync(_source!);
+                _ = OpenCameraAsync();
 
             Hold(HoldFlags(active && pause == CameraPause.None));
 
@@ -420,7 +435,36 @@ internal static class ScreenCameraService
         return _policy.MayWake(now, locked);
     }
 
-    private static async Task OpenCameraAsync(CameraSource source)
+    private static async Task SearchAsync()
+    {
+        // Called with the gate held, so the rest always resumes off it.
+        _searching = true;
+        try
+        {
+            var source = await Task.Run(async () => CameraMotion.Choose(await CameraMotion.FindAsync()))
+                .ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            if (source is null) return;
+            lock (_gate)
+            {
+                if (!_running) return;
+                _source = source;
+            }
+            LogChosen(source);
+            Raise();
+            RaiseCameraFound();
+        }
+        catch (Exception ex)
+        {
+            if (!_searchFailed) AppLog.Error("ScreenCameraService.SearchAsync", ex);
+            _searchFailed = true;
+        }
+        finally { _searching = false; }
+    }
+
+    private static void LogChosen(CameraSource source) =>
+        AppLog.Info($"Camera wake: the {(source.Infrared ? "infrared" : "ordinary")} camera \"{source.Name}\" is the one used.");
+
+    private static async Task OpenCameraAsync()
     {
         // Called with the gate held.
         _opening = true;
@@ -428,10 +472,18 @@ internal static class ScreenCameraService
         _policy.CameraOpening(DateTime.UtcNow);
         try
         {
-            var camera = await Task.Run(() => CameraMotion.OpenAsync(source)).ConfigureAwait(false);
+            // Looked for at every open: a reconnected camera can have a new identifier.
+            var (camera, source) = await Task.Run(async () =>
+            {
+                var found = CameraMotion.Choose(await CameraMotion.FindAsync())
+                            ?? throw new InvalidOperationException("The camera is gone.");
+                return (await CameraMotion.OpenAsync(found), found);
+            }).ConfigureAwait(false);
             lock (_gate)
             {
                 if (attempt != _attempt || !_running || !(IsEnabled || _watching)) { camera.Dispose(); return; }
+                if (source.SourceId != _source?.SourceId || source.GroupId != _source?.GroupId) LogChosen(source);
+                _source = source;
                 camera.Frame   += () => { lock (_gate) if (_camera == camera) _policy.Frame(DateTime.UtcNow); };
                 camera.Changed += percent => OnChanged(camera, percent);
                 camera.Failed  += message => OnFailed(camera, message);
@@ -524,5 +576,11 @@ internal static class ScreenCameraService
     {
         try { Changed?.Invoke(); }
         catch (Exception ex) { AppLog.Error("ScreenCameraService.Changed", ex); }
+    }
+
+    private static void RaiseCameraFound()
+    {
+        try { CameraFound?.Invoke(); }
+        catch (Exception ex) { AppLog.Error("ScreenCameraService.CameraFound", ex); }
     }
 }

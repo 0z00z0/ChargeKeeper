@@ -331,6 +331,8 @@ public partial class App : Application
         // touching a setting, so the recorder is the signal for all three.
         AppChangeLog.Recorded               += () => _mqtt?.PublishSurfaceNow();
         ScreenCameraService.Changed         += () => _mqtt?.PublishSurfaceNow();
+        // The camera entities are announced only where there is a camera.
+        ScreenCameraService.CameraFound     += () => _mqtt?.Republish();
         AppStatus.Changed                   += () => _mqtt?.PublishSurfaceNow();
         // A lid notification the feature ignored moves neither a setting nor the recorder above, and
         // an ignored event is exactly the one a receiver correlating a false close needs to see.
