@@ -273,6 +273,7 @@ public partial class App : Application
         // The crash-recovery point for the display: puts back a brightness a previous run dimmed and
         // never restored, which Windows keeps across a restart.
         ScreenBrightnessService.Start();
+        AutomaticLogon.Live.UndoUnfinished(ActionCause.StartupRestore("an unfinished automatic logon set-up"));
         // Resumes a timed charge from its record, a measurement a previous run left included.
         ChargeByTimeService.Start();
         // Also the crash-recovery point: puts the user's own Windows lid-close action back if a

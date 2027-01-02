@@ -358,6 +358,8 @@ internal sealed partial class SettingsWindow : Window
         NetworkLocationService.LocationChanged  -= OnNetworkLocationChanged;
         ChargeControlService.StateChanged       -= OnChargeControlStateChanged;
         ScreenCameraService.Changed             -= OnScreenCameraChanged;
+        // A dialog closed with its window never returns to put the requirement back.
+        if (_logonBusy) AutomaticLogon.Live.Abandon(ActionCause.SettingsPage("General"));
         _keepAwakeTicker.Stop();
 
         // An in-flight probe outlives the window by up to its budget; cancelling makes the
@@ -422,6 +424,7 @@ internal sealed partial class SettingsWindow : Window
     private void ShowSection(string tag)
     {
         GeneralPanel.Visibility       = tag == "General"       ? Visibility.Visible : Visibility.Collapsed;
+        if (tag == "General") LoadAutomaticLogon();
         SmartChargePanel.Visibility   = tag == "SmartCharge"    ? Visibility.Visible : Visibility.Collapsed;
         KeepAwakePanel.Visibility     = tag == "KeepAwake"      ? Visibility.Visible : Visibility.Collapsed;
         LidClosePanel.Visibility      = tag == "LidClose"       ? Visibility.Visible : Visibility.Collapsed;
@@ -910,6 +913,129 @@ internal sealed partial class SettingsWindow : Window
 
     private async void OnSwitchOffLock(object sender, RoutedEventArgs e) =>
         await CameraWakeDialogs.SwitchOffLockAsync(Content.XamlRoot, ActionCause.SettingsPage("Camera"));
+
+    // ── Automatic logon ─────────────────────────────────────────────────────────────────────────
+
+    private bool _logonBusy;
+
+    private void LoadAutomaticLogon(string? failure = null) => Task.Run(() =>
+    {
+        var (_, state) = AutomaticLogon.Live.Look();
+        RunOnUi(() => ApplyAutomaticLogon(state, failure));
+    });
+
+    private void ApplyAutomaticLogon(LogonState state, string? failure)
+    {
+        if (_logonBusy) return;
+
+        bool on = state.Status != LogonStatus.Off;
+        WithUpdatingSuppressed(() => AutomaticLogonToggle.IsOn = on);
+        // A block still leaves switching off; another account's process changes nothing.
+        AutomaticLogonToggle.IsEnabled = state.Block != LogonBlock.OtherAccount && (on || state.Block == LogonBlock.None);
+
+        string? text = failure ?? state.Block switch
+        {
+            LogonBlock.Unreadable   => "The signed-in account could not be read.",
+            LogonBlock.OtherAccount => "ChargeKeeper runs as another account than the one signed in.",
+            LogonBlock.WorkAccount  => "Not available for work accounts.",
+            LogonBlock.Notice       => "A sign-in notice blocks automatic logon.",
+            LogonBlock.Policy       => "A policy blocks automatic logon.",
+            LogonBlock.HelloPolicy  => "A policy allows only Windows Hello on this computer.",
+            _ => state.Status switch
+            {
+                LogonStatus.Stopped => "Automatic logon has stopped. Enter the password again.",
+                LogonStatus.Outside => "Set up outside ChargeKeeper",
+                _                   => null,
+            },
+        };
+        AutomaticLogonText.Text = text ?? string.Empty;
+        AutomaticLogonText.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomaticLogonButton.Visibility = state is { Status: LogonStatus.Stopped, Block: LogonBlock.None }
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnAutomaticLogonToggled(object sender, RoutedEventArgs e)
+    {
+        if (_updating || _logonBusy) return;
+
+        if (!AutomaticLogonToggle.IsOn) { await SwitchOffAutomaticLogonAsync(); return; }
+
+        // Off until everything is written and read back.
+        WithUpdatingSuppressed(() => AutomaticLogonToggle.IsOn = false);
+        await SetUpAutomaticLogonAsync();
+    }
+
+    private async void OnAutomaticLogonRepair(object sender, RoutedEventArgs e)
+    {
+        if (!_logonBusy) await SetUpAutomaticLogonAsync();
+    }
+
+    private async Task SetUpAutomaticLogonAsync()
+    {
+        var cause = ActionCause.SettingsPage("General");
+        string? failure = null;
+        _logonBusy = true;
+        try
+        {
+            var (readings, state) = await Task.Run(AutomaticLogon.Live.Look);
+            if (state.Block != LogonBlock.None || readings.Account is not { } account) return;
+
+            bool done = false;
+            try
+            {
+                if (state.NeedsHelloConsent)
+                {
+                    if (!await CameraWakeDialogs.AskAsync(Content.XamlRoot, "Allow password sign-in?",
+                            "Windows allows only Windows Hello for Microsoft accounts. Automatic logon needs password sign-in. "
+                            + "It stays allowed on this computer, also after automatic logon is switched off.",
+                            "Allow", "Cancel")) return;
+
+                    var allowed = AutomaticLogon.Live.AllowPasswordSignIn(cause);
+                    if (allowed.Kind != LogonResultKind.Done)
+                    {
+                        failure = allowed.Kind == LogonResultKind.HelloPolicy
+                            ? "A policy allows only Windows Hello on this computer."
+                            : $"Password sign-in could not be allowed (error {allowed.Error}).";
+                        return;
+                    }
+                }
+                done = await AutomaticLogonDialog.ShowAsync(Content.XamlRoot, account.DisplayName, cause);
+            }
+            finally { if (!done) AutomaticLogon.Live.Abandon(cause); }
+        }
+        // Also reached when another dialog is already open in the window.
+        catch (Exception ex) { AppLog.Error("SettingsWindow.SetUpAutomaticLogonAsync", ex); }
+        finally
+        {
+            _logonBusy = false;
+            LoadAutomaticLogon(failure);
+        }
+    }
+
+    private async Task SwitchOffAutomaticLogonAsync()
+    {
+        var cause = ActionCause.SettingsPage("General");
+        string? failure = null;
+        _logonBusy = true;
+        try
+        {
+            var (_, state) = await Task.Run(AutomaticLogon.Live.Look);
+            if (state.Status == LogonStatus.Outside
+                && !await CameraWakeDialogs.AskAsync(Content.XamlRoot, "Switch off automatic logon?",
+                        "It was set up outside ChargeKeeper. Windows then asks for the password at start-up.",
+                        "Switch off", "Cancel")) return;
+
+            var result = await Task.Run(() => AutomaticLogon.Live.SwitchOff(cause));
+            if (result.Kind != LogonResultKind.Done)
+                failure = $"Automatic logon could not be removed (error {result.Error}).";
+        }
+        catch (Exception ex) { AppLog.Error("SettingsWindow.SwitchOffAutomaticLogonAsync", ex); }
+        finally
+        {
+            _logonBusy = false;
+            LoadAutomaticLogon(failure);
+        }
+    }
 
     private void OnOpenCameraSettings(object sender, RoutedEventArgs e) =>
         _ = Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-webcam"));

@@ -59,7 +59,7 @@ internal static class CameraWakeDialogs
         ScreenCameraService.Refresh();
     }
 
-    private static async Task<bool> AskAsync(XamlRoot root, string title, string text, string yes, string no) =>
+    internal static async Task<bool> AskAsync(XamlRoot root, string title, string text, string yes, string no) =>
         await new ContentDialog
         {
             XamlRoot = root,

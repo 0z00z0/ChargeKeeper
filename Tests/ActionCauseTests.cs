@@ -45,6 +45,8 @@ public class ActionCauseTests
         ("Services/ScriptRunner.cs",           "Start"),
         ("Services/ChargeControlService.cs",   "SetMode"),
         ("Services/NetworkProfiles.cs",        "SetEnabled"),
+        ("Services/AutomaticLogon.cs",         "SwitchOn"),
+        ("Services/AutomaticLogon.cs",         "SwitchOff"),
     ];
 
     /// <summary>

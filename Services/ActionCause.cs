@@ -72,6 +72,9 @@ internal readonly record struct ActionCause
     /// <summary>A named preset being the thing asked for.</summary>
     public static ActionCause Preset(string name) => new($"the preset '{name}'");
 
+    /// <summary>The uninstaller asking for what ChargeKeeper set up to be removed.</summary>
+    public static ActionCause Uninstall() => new("ChargeKeeper being uninstalled");
+
     // ---- the application's own decisions -------------------------------------------------------
 
     /// <summary>A timer or a scheduled moment arriving, named for what it was counting.</summary>

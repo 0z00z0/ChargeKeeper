@@ -22,6 +22,13 @@ internal static class Program
 
         var startup = StartupArgs.Parse(Environment.GetCommandLineArgs());
 
+        // The uninstaller's command: no window, and no single-instance lock to lose.
+        if (startup.IsRemoveAutomaticLogon)
+        {
+            AutomaticLogon.Live.RemoveForUninstall(ActionCause.Uninstall());
+            return;
+        }
+
         // "/debug [on|off]" is a command, not a launch, and must be handled ahead of the
         // single-instance guard: the tray app is normally already running and would win the mutex.
         // Also ahead of the guard, for the same reason.

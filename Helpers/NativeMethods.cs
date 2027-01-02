@@ -636,4 +636,148 @@ internal static class NativeMethods
         }
         finally { WTSFreeMemory(buffer); }
     }
+
+    /// <summary>The domain and name signed in to this session, or null.</summary>
+    internal static (string Domain, string User)? SessionUser()
+    {
+        string? Read(int infoClass)
+        {
+            if (!WTSQuerySessionInformation(IntPtr.Zero, CurrentSession, infoClass, out var buffer, out _))
+                return null;
+            try { return Marshal.PtrToStringUni(buffer); }
+            finally { WTSFreeMemory(buffer); }
+        }
+
+        return Read(7 /* WTSDomainName */) is { } domain && Read(5 /* WTSUserName */) is { } user
+            ? (domain, user) : null;
+    }
+
+    [DllImport("advapi32.dll", EntryPoint = "LogonUserW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool LogonUser(
+        string user, string domain, IntPtr password, int logonType, int provider, out IntPtr token);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>One interactive sign-in attempt. Never repeated here: failures count towards lockout.</summary>
+    internal static (int Error, string? Sid) CheckPassword(string user, string domain, string password)
+    {
+        IntPtr secret = Marshal.StringToHGlobalUni(password);
+        try
+        {
+            if (!LogonUser(user, domain, secret, 2 /* interactive */, 0 /* default provider */, out var token))
+                return (Marshal.GetLastWin32Error(), null);
+            try
+            {
+                using var identity = new System.Security.Principal.WindowsIdentity(token);
+                return (0, identity.User?.Value);
+            }
+            finally { CloseHandle(token); }
+        }
+        finally { Marshal.ZeroFreeGlobalAllocUnicode(secret); }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LSA_UNICODE_STRING
+    {
+        public ushort Length, MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LSA_OBJECT_ATTRIBUTES
+    {
+        public int Length;
+        public IntPtr RootDirectory, ObjectName;
+        public int Attributes;
+        public IntPtr SecurityDescriptor, SecurityQualityOfService;
+    }
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaOpenPolicy(
+        IntPtr systemName, ref LSA_OBJECT_ATTRIBUTES attributes, uint access, out IntPtr policy);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaStorePrivateData(IntPtr policy, ref LSA_UNICODE_STRING key, IntPtr data);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaClose(IntPtr handle);
+
+    [DllImport("advapi32.dll")]
+    private static extern int LsaNtStatusToWinError(uint status);
+
+    /// <summary>Writes an LSA secret, or deletes it where the value is null.</summary>
+    internal static void StorePrivateData(string key, string? value)
+    {
+        const uint POLICY_CREATE_SECRET = 0x20;
+        const uint STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034;
+
+        static void Check(uint status)
+        {
+            if (status != 0) throw new System.ComponentModel.Win32Exception(LsaNtStatusToWinError(status));
+        }
+
+        static LSA_UNICODE_STRING Text(string s, IntPtr buffer) => new()
+        {
+            Buffer = buffer,
+            Length = (ushort)(s.Length * 2),
+            MaximumLength = (ushort)((s.Length + 1) * 2),
+        };
+
+        var attributes = new LSA_OBJECT_ATTRIBUTES { Length = Marshal.SizeOf<LSA_OBJECT_ATTRIBUTES>() };
+        Check(LsaOpenPolicy(IntPtr.Zero, ref attributes, POLICY_CREATE_SECRET, out var policy));
+
+        IntPtr name = Marshal.StringToHGlobalUni(key), secret = IntPtr.Zero, data = IntPtr.Zero;
+        try
+        {
+            if (value is not null)
+            {
+                secret = Marshal.StringToHGlobalUni(value);
+                data = Marshal.AllocHGlobal(Marshal.SizeOf<LSA_UNICODE_STRING>());
+                Marshal.StructureToPtr(Text(value, secret), data, false);
+            }
+
+            var keyName = Text(key, name);
+            uint status = LsaStorePrivateData(policy, ref keyName, data);
+            if (value is null && status == STATUS_OBJECT_NAME_NOT_FOUND) return;
+            Check(status);
+        }
+        finally
+        {
+            if (data != IntPtr.Zero) Marshal.FreeHGlobal(data);
+            if (secret != IntPtr.Zero) Marshal.ZeroFreeGlobalAllocUnicode(secret);
+            Marshal.FreeHGlobal(name);
+            LsaClose(policy);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct USER_INFO_24
+    {
+        public int InternetIdentity;
+        public int Flags;
+        public IntPtr ProviderName;
+        public IntPtr PrincipalName;
+        public IntPtr UserSid;
+    }
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int NetUserGetInfo(string? server, string user, int level, out IntPtr buffer);
+
+    [DllImport("netapi32.dll")]
+    private static extern int NetApiBufferFree(IntPtr buffer);
+
+    /// <summary>Whether a local account is a Microsoft account, and under which address. Null when unread.</summary>
+    internal static (bool Internet, string? Principal)? InternetIdentity(string user)
+    {
+        if (NetUserGetInfo(null, user, 24, out var buffer) != 0) return null;
+        try
+        {
+            var info = Marshal.PtrToStructure<USER_INFO_24>(buffer);
+            return (info.InternetIdentity != 0, Marshal.PtrToStringUni(info.PrincipalName));
+        }
+        finally { NetApiBufferFree(buffer); }
+    }
 }

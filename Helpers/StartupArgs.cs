@@ -5,12 +5,17 @@ namespace ChargeKeeper.Helpers;
 /// can branch on it before any of the machinery those branches exist to avoid has loaded. Every
 /// field is a fact about the LAUNCH, never about state.
 /// </summary>
-internal sealed record StartupArgs(bool IsDebugCommand, bool IsWatchdogProbe, int? CameraProbeSeconds = null)
+internal sealed record StartupArgs(
+    bool IsDebugCommand, bool IsWatchdogProbe, int? CameraProbeSeconds = null, bool IsRemoveAutomaticLogon = false)
 {
+    /// <summary>Run by the uninstaller (ChargeKeeper.iss).</summary>
+    internal const string RemoveAutomaticLogonArg = "/remove-automatic-logon";
+
     internal static StartupArgs Parse(string[] args) => new(
         IsDebugCommand:  CrashDumps.ParseDebugCommand(args) != CrashDumps.DebugCommand.None,
         IsWatchdogProbe: args.Contains(TaskDefinitions.WatchdogArg),
-        CameraProbeSeconds: ParseCameraProbe(args));
+        CameraProbeSeconds: ParseCameraProbe(args),
+        IsRemoveAutomaticLogon: args.Contains(RemoveAutomaticLogonArg, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>The length of a <c>/debug camera [seconds]</c> run, or null.</summary>
     private static int? ParseCameraProbe(string[] args)

@@ -407,8 +407,9 @@ begin
   Result := '';
   if not RegKeyExists(HKLM64, 'SOFTWARE\ChargeKeeper') then exit;
 
-  // Only an override still in force is put back.
-  if RegQueryDWordValue(HKLM64, 'SYSTEM\CurrentControlSet\Control\Power', 'PlatformAoAcOverride', Current)
+  // Only an override still in force, and one ChargeKeeper recorded, is put back.
+  if RegValueExists(HKLM64, 'SOFTWARE\ChargeKeeper', 'StandbyWrittenUtc')
+     and RegQueryDWordValue(HKLM64, 'SYSTEM\CurrentControlSet\Control\Power', 'PlatformAoAcOverride', Current)
      and (Current = 0) then
   begin
     if RegQueryDWordValue(HKLM64, 'SOFTWARE\ChargeKeeper', 'StandbyEarlier', Earlier) and (Earlier <> 0) then
@@ -418,6 +419,19 @@ begin
       Result := ' & reg delete HKLM\SYSTEM\CurrentControlSet\Control\Power /v PlatformAoAcOverride /f /reg:64';
   end;
   Result := Result + ' & reg delete HKLM\SOFTWARE\ChargeKeeper /f /reg:64';
+end;
+
+function AutomaticLogonMarked(): Boolean;
+begin
+  Result := RegValueExists(HKLM64, 'SOFTWARE\ChargeKeeper', 'AutomaticLogonSid');
+end;
+
+// Only a logon ChargeKeeper set up is removed, and before the key holding its mark goes.
+function RemoveAutomaticLogonCommand(): String;
+begin
+  Result := '';
+  if AutomaticLogonMarked() then
+    Result := ' & start "" /wait "' + ExpandConstant('{app}\{#AppExe}') + '" /remove-automatic-logon';
 end;
 
 procedure StopAppAndRemoveStartupTask();
@@ -432,6 +446,7 @@ begin
             '/C schtasks /Delete /TN "' + WatchdogTaskName + '" /F'
             + ' & taskkill /IM "{#AppExe}" /F'
             + ' & schtasks /Delete /TN "' + TaskName + '" /F'
+            + RemoveAutomaticLogonCommand()
             + RestoreStandbyCommands(),
             '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
@@ -544,7 +559,7 @@ begin
   begin
     // Elevate once only if there's something elevated to do (app running or a HIGHEST task).
     if AppIsRunning() or ScheduledTaskExists() or WatchdogTaskExists()
-       or (RestoreStandbyCommands() <> '') then
+       or (RestoreStandbyCommands() <> '') or AutomaticLogonMarked() then
       StopAppAndRemoveStartupTask();
 
     RemoveAutoUpdateTask();   // non-elevated, no prompt

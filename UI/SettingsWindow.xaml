@@ -135,6 +135,18 @@
                         </StackPanel>
                     </controls:SettingsCard>
 
+                    <controls:SettingsCard Header="Automatic logon"
+                                            Description="Signs in by itself when the computer starts.">
+                        <ToggleSwitch x:Name="AutomaticLogonToggle" OnContent="On" OffContent="Off" IsEnabled="False"
+                                      Toggled="OnAutomaticLogonToggled"/>
+                    </controls:SettingsCard>
+                    <TextBlock x:Name="AutomaticLogonText"
+                               FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"
+                               Visibility="Collapsed"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                    <Button x:Name="AutomaticLogonButton" Content="Enter the password" Margin="0,0,0,8"
+                            Visibility="Collapsed" Click="OnAutomaticLogonRepair"/>
+
                     <!-- The Tag on each item is the enum member name, which is what the settings
                          document stores; the Content is only a label. -->
                     <controls:SettingsCard Header="Check for updates"
