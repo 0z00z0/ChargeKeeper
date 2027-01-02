@@ -48,6 +48,7 @@ public class ActionCauseTests
         ("Services/AutomaticLogon.cs",         "SwitchOn"),
         ("Services/AutomaticLogon.cs",         "SwitchOff"),
         ("Services/ScreenCameraService.cs",    "Restart"),
+        ("Services/AppUpdates.cs",             "UpdateNowAsync"),
     ];
 
     /// <summary>

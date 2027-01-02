@@ -90,6 +90,7 @@ internal static class MqttEntityCatalog
     public const string ScreenCameraControl     = "screen_camera_control";
     public const string ScreenPresence          = "screen_presence";
     public const string AppStatusMessage        = "app_status";
+    public const string UpdateNow               = "update_now";
     public const string ComputerRestart         = "computer_restart";
 
     public const string LowBatteryWarning  = "low_battery_warning";
@@ -719,7 +720,14 @@ internal static class MqttEntityCatalog
             },
             new MqttButton
             {
-                EntityId = ComputerRestart, Name = "App computer restart", Group = MqttPublishGroups.AppDiagnostics,
+                EntityId = UpdateNow, Name = "App update now", Group = MqttPublishGroups.AppDiagnostics,
+                Description = "Installs a newer ChargeKeeper release if there is one; App status shows the outcome.",
+                Icon = "mdi:update",
+                Press = () => MqttCommandVerdict.Accept(() => set.UpdateNow(UpdateNow)),
+            },
+            new MqttButton
+            {
+                EntityId = ComputerRestart, Name = "Screen computer restart", Group = MqttPublishGroups.Screen,
                 Description = "Restarts the computer; an application with unsaved work can stop it.",
                 Icon = "mdi:restart",
                 Press = () =>

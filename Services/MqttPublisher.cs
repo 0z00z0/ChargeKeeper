@@ -37,11 +37,13 @@ internal sealed class MqttPublisher : IDisposable
     /// <param name="appVersion">The software version the device and origin blocks report.</param>
     /// <param name="live">The live battery snapshot, or null before the first reading. Read on the
     /// MQTT threads, so it must not block on the UI.</param>
+    /// <param name="updateNow">Checks for a newer release and installs it. Must not throw.</param>
     /// <param name="charge">The charge-control seam; the live one when null.</param>
     /// <param name="settings">The settings seam; the live one when null.</param>
     public MqttPublisher(
         string appVersion,
         Func<LiveState?> live,
+        Func<ActionCause, Task> updateNow,
         IChargeControlActions? charge = null,
         ISettingsActions? settings = null)
     {
@@ -62,7 +64,7 @@ internal sealed class MqttPublisher : IDisposable
 
         if (settings is null)
         {
-            _ownSettingsActions = new SettingsActions();
+            _ownSettingsActions = new SettingsActions(updateNow);
             settings = _ownSettingsActions;
         }
 

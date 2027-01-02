@@ -304,7 +304,7 @@ public partial class App : Application
                     ChargerInfoService.CachedWattage, _lastRemainingMwh, _lastFullMwh, _lastDesignMwh, _lastLowPowerMode,
                     SettingsService.Read(s => s.Presets.ToList()));
             }
-        });
+        }, cause => _menu?.Updates.UpdateNowAsync(cause) ?? Task.CompletedTask);
         // The settings surface has no battery tick of its own, so every source that can move one of
         // its values signals it. Unchanged payloads are deduped, so a redundant signal costs nothing.
         // A broker setting is not one of these: it lives in the module's own file, whose store raises

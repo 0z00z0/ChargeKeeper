@@ -65,6 +65,15 @@ public class MqttEntityCommandTests
     }
 
     [Fact]
+    public void APressOnUpdateNow_AsksForOneUpdate()
+    {
+        var settings = new FakeSettingsActions();
+        MqttTestBed.Run(Send(MqttEntityCatalog.UpdateNow, "PRESS", settings: settings));
+        Assert.Equal(["UpdateNow"], settings.Calls);
+        Assert.Equal(["update_now"], settings.Entities);
+    }
+
+    [Fact]
     public void AnythingElseOnRestart_IsMalformedAndRestartsNothing()
     {
         var settings = new FakeSettingsActions();

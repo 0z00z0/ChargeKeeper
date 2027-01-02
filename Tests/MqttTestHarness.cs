@@ -128,6 +128,7 @@ internal sealed class FakeSettingsActions : ISettingsActions
         Record("RestartComputer", entityId);
         return Task.CompletedTask;
     }
+    public void UpdateNow(string entityId) => Record("UpdateNow", entityId);
 }
 
 /// <summary>Composes the entity table over fakes, and the two snapshots it reads. Every default is a

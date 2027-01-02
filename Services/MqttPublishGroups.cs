@@ -31,7 +31,7 @@ internal static class MqttPublishGroups
         new(LidClose, "Lid delay",
             Info: "The lid-close delay and whether the computer locks when the lid shuts."),
         new(Screen, "Screen",
-            Info: "The display brightness, and the button that puts back what it was."),
+            Info: "The display brightness, the button that puts it back, and a computer restart."),
         new(Notifications, "Notifications",
             Info: "The battery and drain warning thresholds, and whether each is armed."),
         new(Network, "Network",
@@ -41,8 +41,8 @@ internal static class MqttPublishGroups
         new(AppDiagnostics, "App diagnostics",
             Description: "Off by default — these describe ChargeKeeper, not the battery.",
             DefaultOn: false,
-            Info: "The app version, the startup delay, the tray icon style and the downtime gap, "
-                + "plus what the app last did and what its lid-close wait and keep-awake hold are "
-                + "doing now."),
+            Info: "The app version, the startup delay, the tray icon style, the downtime gap and an "
+                + "update button, plus what the app last did and what its lid-close wait and keep-awake "
+                + "hold are doing now."),
     ];
 }

@@ -75,6 +75,41 @@ internal sealed class AppUpdates
     internal Task<UpdateFlowRun> InstallAsync(ReleaseInfo release) =>
         new UpdateFlow(_service, Prompts(), FlowOptions()).InstallAsync(release);
 
+    private int _updatingNow;
+
+    /// <summary>
+    /// Checks and installs at once, with nothing on screen and nobody asked: the same flow, service
+    /// and holds as <see cref="InstallAsync"/>, whatever the automatic-install switch says. Each
+    /// outcome goes to the app status and, with its cause, to the log. Never throws.
+    /// </summary>
+    internal async Task UpdateNowAsync(ActionCause cause)
+    {
+        void Report(string text)
+        {
+            AppLog.Info($"Update now: {text}{cause.Clause}");
+            AppStatus.Set(text);
+        }
+
+        if (Interlocked.Exchange(ref _updatingNow, 1) != 0)
+        {
+            Report("An update is already under way");
+            return;
+        }
+
+        try
+        {
+            // Manual, the trigger under which the flow reports every outcome to its prompts.
+            await new UpdateFlow(_service, new UpdateNowPrompts(Report), FlowOptions())
+                .RunAsync(UpdateTrigger.Manual);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("AppUpdates.UpdateNowAsync", ex);
+            Report("Update failed");
+        }
+        finally { Volatile.Write(ref _updatingNow, 0); }
+    }
+
     /// <summary>
     /// The background update mechanism over the same service, holds and handover record as
     /// <see cref="InstallAsync"/>: the check on the chosen cadence, every tick reported, and the

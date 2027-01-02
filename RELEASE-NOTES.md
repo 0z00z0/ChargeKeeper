@@ -9,6 +9,16 @@ application, not what moved in the code. A change carrying no issue collapses in
 line, or is left out. Newest version first; the heading is the version alone, exactly as it appears
 in `ChargeKeeper.csproj`.
 
+## 2.23.0
+
+- Home Assistant has a button, App update now, that installs a newer release with nothing asked on the
+  computer, also where automatic installing is off; a lid-close wait or a Keep Awake session still
+  holds it, and App status shows the outcome (#274).
+- The MQTT device name and ID can be edited in place, and a changed name asks whether the ID is to
+  change too (#275).
+- The Home Assistant button that restarts the computer is now Screen computer restart, in the Screen
+  group; its entity ID is unchanged (#273).
+
 ## 2.22.0
 
 - Camera wake warns when Windows is set to ask for a code after the screen goes off and can switch

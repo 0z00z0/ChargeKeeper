@@ -73,6 +73,9 @@ internal interface ISettingsActions
 
     /// <summary>Restarts the computer, unless the press is too close to a resume.</summary>
     Task RestartComputer(string entityId, long receivedAt, CancellationToken ct);
+
+    /// <summary>Starts a check for a newer release and its install, and returns at once.</summary>
+    void UpdateNow(string entityId);
 }
 
 /// <summary>The one rule a charge threshold arriving on its own has to obey: its companion stays put,
@@ -146,7 +149,7 @@ internal sealed class ChargeControlActions : IChargeControlActions
 /// Settings window calls, never straight at settings.json, so the side effects — the power-scheme
 /// override, the OS keep-awake hold, the vendor service control — happen exactly as they do from the
 /// UI. Runs on the command worker, where a blocking write is expected.</summary>
-internal sealed class SettingsActions : ISettingsActions
+internal sealed class SettingsActions(Func<ActionCause, Task> updateNow) : ISettingsActions
 {
     /// <summary>Raised after a write lands, so the publisher reflects the new value without waiting
     /// for a battery tick.</summary>
@@ -281,6 +284,9 @@ internal sealed class SettingsActions : ISettingsActions
         else
             ScreenCameraService.Restart(cause);
     }
+
+    // Off the command worker: a download would hold up every command behind it.
+    public void UpdateNow(string entityId) => _ = Task.Run(() => updateNow(ActionCause.HomeAssistant(entityId)));
 
     private void Write(Action<AppSettings> mutate)
     {
